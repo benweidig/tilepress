@@ -72,7 +72,7 @@ func newRootCmd(e env) *cobra.Command {
 	root.SetOut(e.stdout)
 	root.SetErr(e.stderr)
 	root.SetVersionTemplate("tilepress {{.Version}}\n")
-	root.AddCommand(newOptimizeCmd(e))
+	root.AddCommand(newOptimizeCmd(e), newCalibrateCmd(e))
 	return root
 }
 
