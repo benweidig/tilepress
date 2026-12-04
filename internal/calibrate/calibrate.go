@@ -13,16 +13,14 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
-	"strings"
-	"time"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
 
 	"tilepress/internal/book"
-	"tilepress/internal/container"
 	"tilepress/internal/pxc"
+	"tilepress/internal/testbook"
 )
 
 // Size is one image size to test.
@@ -40,67 +38,19 @@ func DefaultSizes() []Size {
 	return sizes
 }
 
-const (
-	opfPath   = "OEBPS/content.opf"
-	navPath   = "OEBPS/nav.xhtml"
-	introPath = "OEBPS/intro.xhtml"
-)
-
 // Build returns the calibration book for the given sizes.
 func Build(version string, sizes []Size) (book.Book, error) {
-	modified := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	entry := func(name string, data []byte) book.Entry {
-		return book.Entry{Name: name, Data: data, Modified: modified}
-	}
-	b := book.Book{Entries: []book.Entry{
-		{Name: container.MimetypePath, Data: []byte(container.Mimetype), Modified: modified, Store: true},
-		entry(book.ContainerPath, []byte(containerXML)),
-		entry(introPath, []byte(introXHTML(version))),
-	}}
-
-	var manifest, spine, nav strings.Builder
-	var sidecars []pxc.Sidecar
-	for i, s := range sizes {
-		id := fmt.Sprintf("p%02d", i+1)
+	spec := testbook.Spec{ID: "calibrate", Title: "tilepress calibration", Version: version, Intro: intro(version)}
+	for _, s := range sizes {
 		label := fmt.Sprintf("%d x %d", s.Width, s.Height)
-		imgHref := fmt.Sprintf("images/w%d-h%d.jpg", s.Width, s.Height)
-		pageHref := id + ".xhtml"
-
 		jpg, err := encodeJPEG(render(s, "FALLBACK", label, false))
 		if err != nil {
 			return book.Book{}, err
 		}
-		b.Entries = append(b.Entries,
-			entry("OEBPS/"+pageHref, []byte(pageXHTML(label, imgHref))),
-			entry("OEBPS/"+imgHref, jpg))
-		sidecars = append(sidecars, pxc.Sidecar{
-			Href:   "OEBPS/" + imgHref,
-			Pixels: toPixels(render(s, "SIDECAR", label, true)),
-			Codec:  pxc.Smallest,
-		})
-		fmt.Fprintf(&manifest, "    <item id=\"%s\" href=\"%s\" media-type=\"application/xhtml+xml\"/>\n", id, pageHref)
-		fmt.Fprintf(&manifest, "    <item id=\"%s-img\" href=\"%s\" media-type=\"image/jpeg\"/>\n", id, imgHref)
-		fmt.Fprintf(&spine, "    <itemref idref=\"%s\"/>\n", id)
-		fmt.Fprintf(&nav, "      <li><a href=\"%s\">%s</a></li>\n", pageHref, label)
+		sidecar := toPixels(render(s, "SIDECAR", label, true))
+		spec.Pages = append(spec.Pages, testbook.Page{Label: label, Image: jpg, MediaType: "image/jpeg", Sidecar: &sidecar})
 	}
-	b.Entries = append(b.Entries,
-		entry(navPath, []byte(navXHTML(nav.String()))),
-		entry(opfPath, []byte(opf(version, manifest.String(), spine.String()))))
-
-	pkg, err := book.ParsePackage(opfPath, []byte(opf(version, manifest.String(), spine.String())))
-	if err != nil {
-		return book.Book{}, err
-	}
-	b.Package = pkg
-
-	b, skipped, err := pxc.Attach(b, pxc.Target{Device: "picco"}, sidecars)
-	if err != nil {
-		return book.Book{}, err
-	}
-	if len(skipped) > 0 {
-		return book.Book{}, fmt.Errorf("calibrate: sidecar for %s rejected: %s", skipped[0].Href, skipped[0].Reason)
-	}
-	return b, nil
+	return testbook.Build(spec)
 }
 
 // render draws one test image: a frame, two lines of text and a strip of the four grey levels.
@@ -173,67 +123,12 @@ func encodeJPEG(img image.Image) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-const containerXML = `<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles>
-    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
-  </rootfiles>
-</container>
-`
-
-func opf(version, manifest, spine string) string {
-	return `<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="en">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="uid">urn:tilepress:calibrate:` + version + `</dc:identifier>
-    <dc:title>tilepress calibration</dc:title>
-    <dc:creator>tilepress</dc:creator>
-    <dc:language>en</dc:language>
-    <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
-  </metadata>
-  <manifest>
-    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-    <item id="intro" href="intro.xhtml" media-type="application/xhtml+xml"/>
-` + manifest + `  </manifest>
-  <spine>
-    <itemref idref="intro"/>
-` + spine + `  </spine>
-</package>
-`
-}
-
-func xhtml(title, body string) string {
-	return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
-<head><title>` + title + `</title></head>
-<body>
-` + body + `</body>
-</html>
-`
-}
-
-func introXHTML(version string) string {
-	return xhtml("tilepress calibration", `<h1>tilepress calibration</h1>
-<p>This book measures which image sizes CrossInk shows unchanged. Made by tilepress `+version+`.</p>
+func intro(version string) string {
+	return `<h1>tilepress calibration</h1>
+<p>This book measures which image sizes CrossInk shows unchanged. Made by tilepress ` + version + `.</p>
 <p>Each following page shows one image. It reads SIDECAR when CrossInk used the pre-dithered pixels. It reads FALLBACK when CrossInk decoded the JPEG instead.</p>
 <p>The SIDECAR images end in four flat grey bands. The FALLBACK images end in a smooth gradient.</p>
 <p>The first pages vary the width, the later pages the height. Note the largest width and the largest height that still read SIDECAR.</p>
 <p>Use your normal margins and status bar. Set the reader setting Images to Display, not Display (B&amp;W). Turn dark mode off. Both settings make CrossInk ignore the sidecars.</p>
-`)
-}
-
-func pageXHTML(label, imgHref string) string {
-	return xhtml(label, `<div><img src="`+imgHref+`" alt="`+label+`"/></div>
-`)
-}
-
-func navXHTML(items string) string {
-	return xhtml("Contents", `<nav epub:type="toc" id="toc">
-  <h1>Contents</h1>
-  <ol>
-    <li><a href="intro.xhtml">Calibration</a></li>
-`+items+`  </ol>
-</nav>
-`)
+`
 }

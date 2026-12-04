@@ -8,3 +8,5 @@ tools/firmware-check/out/
 
 # Calibration book written by tilepress calibrate
 /tilepress-calibrate.epub
+/tilepress-images.epub
+/tilepress-images/
