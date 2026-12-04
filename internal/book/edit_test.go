@@ -93,3 +93,53 @@ func TestRelativeHref(t *testing.T) {
 		}
 	}
 }
+
+func TestEditPackageChangesSpineAndGuide(t *testing.T) {
+	// ARRANGE
+	opf := `<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <spine toc="ncx">
+    <itemref idref="a"/>
+    <itemref idref="b" linear="no"></itemref>
+    <itemref idref="c"/>
+  </spine>
+  <guide>
+    <reference type="text" title="Start" href="b.xhtml#x"/>
+    <reference type="toc" href="c.xhtml"/>
+  </guide>
+</package>`
+	edit := PackageEdit{
+		Spine: map[string]SpineEdit{
+			"a": {Remove: true},
+			"b": {After: []string{"b2", "b3"}},
+		},
+		GuideHref: func(h string) string {
+			if h == "b.xhtml#x" {
+				return "b2.xhtml#x"
+			}
+			return h
+		},
+	}
+
+	// ACT
+	got, err := EditPackage([]byte(opf), edit)
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <spine toc="ncx">
+    <itemref idref="b" linear="no"></itemref>
+    <itemref idref="b2" linear="no"/>
+    <itemref idref="b3" linear="no"/>
+    <itemref idref="c"/>
+  </spine>
+  <guide>
+    <reference type="text" title="Start" href="b2.xhtml#x"/>
+    <reference type="toc" href="c.xhtml"/>
+  </guide>
+</package>`
+	if string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

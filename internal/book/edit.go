@@ -30,6 +30,17 @@ type PackageEdit struct {
 	Metadata string
 	// Manifest is raw XML appended at the end of the manifest element.
 	Manifest string
+	// Spine maps itemref idrefs to their changes.
+	Spine map[string]SpineEdit
+	// GuideHref rewrites the href of every guide reference. Nil keeps them.
+	GuideHref func(href string) string
+}
+
+// SpineEdit changes one spine itemref.
+type SpineEdit struct {
+	Remove bool
+	// After are idrefs inserted after the itemref, with the same linear attribute.
+	After []string
 }
 
 // EditPackage applies edits to a package document. Everything not edited stays byte for byte.
@@ -39,6 +50,7 @@ func EditPackage(data []byte, edit PackageEdit) ([]byte, error) {
 	var out bytes.Buffer
 	last := int64(0) // data before this offset is copied
 	removing := 0    // depth inside a removed item
+	after := ""      // itemrefs written at the end of the current itemref
 	for {
 		start := d.InputOffset()
 		tok, err := d.RawToken()
@@ -55,6 +67,32 @@ func EditPackage(data []byte, edit PackageEdit) ([]byte, error) {
 				removing++
 				continue
 			}
+			selfClosed := bytes.HasSuffix(data[start:end], []byte("/>"))
+			switch t.Name.Local {
+			case "itemref":
+				se, ok := edit.Spine[attrValue(t.Attr, "idref")]
+				if !ok {
+					continue
+				}
+				if !se.Remove {
+					after = spineItems(se.After, attrValue(t.Attr, "linear"), indentation(data[:start]))
+					continue
+				}
+				out.Write(data[last:start])
+				last = end
+				removeLine(&out)
+				removing = 1
+				continue
+			case "reference":
+				href := attrValue(t.Attr, "href")
+				if edit.GuideHref == nil || href == "" || edit.GuideHref(href) == href {
+					continue
+				}
+				out.Write(data[last:start])
+				last = end
+				out.WriteString(startTag(t, ItemEdit{Href: edit.GuideHref(href)}, selfClosed))
+				continue
+			}
 			id := attrValue(t.Attr, "id")
 			e, ok := edit.Items[id]
 			if t.Name.Local != "item" || id == "" || !ok {
@@ -63,20 +101,22 @@ func EditPackage(data []byte, edit PackageEdit) ([]byte, error) {
 			out.Write(data[last:start])
 			last = end
 			if e.Remove {
-				// The indentation before the item goes with it.
-				trimmed := bytes.TrimRight(out.Bytes(), " \t")
-				if bytes.HasSuffix(trimmed, []byte("\n")) {
-					out.Truncate(len(trimmed) - 1)
-				}
+				removeLine(&out)
 				// A self-closed item ends at once; the decoder reports its end element next.
 				removing = 1
 				continue
 			}
-			out.WriteString(startTag(t, e, bytes.HasSuffix(data[start:end], []byte("/>"))))
+			out.WriteString(startTag(t, e, selfClosed))
 		case xml.EndElement:
 			if removing > 0 {
 				removing--
 				last = end
+				continue
+			}
+			if t.Name.Local == "itemref" && after != "" {
+				out.Write(data[last:end])
+				out.WriteString(after)
+				last, after = end, ""
 				continue
 			}
 			appended := map[string]string{"metadata": edit.Metadata, "manifest": edit.Manifest}[t.Name.Local]
@@ -89,6 +129,36 @@ func EditPackage(data []byte, edit PackageEdit) ([]byte, error) {
 	}
 	out.Write(data[last:])
 	return out.Bytes(), nil
+}
+
+// removeLine drops the indentation and line break written before a removed element.
+func removeLine(out *bytes.Buffer) {
+	trimmed := bytes.TrimRight(out.Bytes(), " \t")
+	if bytes.HasSuffix(trimmed, []byte("\n")) {
+		out.Truncate(len(trimmed) - 1)
+	}
+}
+
+// indentation returns the line break and white space before the element that starts after data.
+func indentation(data []byte) string {
+	i := bytes.LastIndexByte(data, '\n')
+	if i < 0 || len(bytes.TrimLeft(data[i+1:], " \t")) > 0 {
+		return " "
+	}
+	return string(data[i:])
+}
+
+// spineItems writes itemrefs, each after indent.
+func spineItems(idrefs []string, linear, indent string) string {
+	var b strings.Builder
+	for _, id := range idrefs {
+		b.WriteString(indent + `<itemref idref="` + html.EscapeString(id) + `"`)
+		if linear != "" {
+			b.WriteString(` linear="` + html.EscapeString(linear) + `"`)
+		}
+		b.WriteString("/>")
+	}
+	return b.String()
 }
 
 func attrValue(attrs []xml.Attr, local string) string {

@@ -16,6 +16,7 @@ import (
 	"tilepress/internal/marker"
 	"tilepress/internal/profile"
 	"tilepress/internal/run"
+	"tilepress/internal/split"
 	"tilepress/internal/xhtml"
 )
 
@@ -162,6 +163,11 @@ func transform(b book.Book) (book.Book, []finding.Finding, error) {
 		return b, findings, err
 	}
 	b, more, err = fonts.Apply(b)
+	findings = append(findings, more...)
+	if err != nil {
+		return b, findings, err
+	}
+	b, more, err = split.Apply(b)
 	findings = append(findings, more...)
 	if err != nil {
 		return b, findings, err
