@@ -60,17 +60,36 @@ func toUTF8(data []byte) ([]byte, error) {
 	}), nil
 }
 
-func wellFormed(data []byte) bool {
+func wellFormed(data []byte) bool { return syntaxError(data) == nil }
+
+// syntaxError returns the first well-formedness error of data, or nil.
+func syntaxError(data []byte) error {
 	d := newDecoder(data)
 	for {
 		_, err := d.Token()
 		if err == io.EOF {
-			return true
+			return nil
 		}
 		if err != nil {
-			return false
+			return err
 		}
 	}
+}
+
+// problem describes why data is not well-formed, with the line where the XML parser stopped.
+func problem(data []byte) string {
+	data, err := toUTF8(data)
+	if err == nil {
+		err = syntaxError(data)
+	}
+	var se *xml.SyntaxError
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &se):
+		return fmt.Sprintf("line %d: %s", se.Line, se.Msg)
+	}
+	return err.Error()
 }
 
 func newDecoder(data []byte) *xml.Decoder {

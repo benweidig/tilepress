@@ -161,7 +161,7 @@ func blank(s string) bool {
 //
 // A part ends before the first heading or scene break after splitAbove. Without one it ends at the
 // last block boundary that keeps it within naturalUpTo, or at the first one after when there is
-// none.
+// none. That holds for the end of the document too.
 func cuts(t *tree, cands []candidate) []int {
 	var out []int
 	start := 0
@@ -193,6 +193,10 @@ func cuts(t *tree, cands []candidate) []int {
 		if part >= splitAbove/2 {
 			last = nd.index
 		}
+	}
+	// The rest is too long, but no boundary lies beyond naturalUpTo: end the part at the last one.
+	if t.size-start > naturalUpTo && last >= 0 {
+		out = append(out, t.nodes[last].index)
 	}
 	return out
 }
@@ -233,15 +237,6 @@ func (t *tree) copyRange(n *html.Node, lo, hi int) *html.Node {
 		c.AppendChild(t.copyRange(k, lo, hi))
 	}
 	return c
-}
-
-// partOf returns the part that holds the node at index i.
-func partOf(cutAt []int, i int) int {
-	p := 0
-	for p < len(cutAt) && cutAt[p] <= i {
-		p++
-	}
-	return p
 }
 
 func shallow(n *html.Node) *html.Node {

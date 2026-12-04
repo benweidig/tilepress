@@ -198,3 +198,21 @@ func buildIndex(manifestData []byte, records []manifestImage) []byte {
 	le.PutUint32(out[28:], crc32.ChecksumIEEE(out[:28]))
 	return out
 }
+
+// Hrefs returns the image paths the optimizer manifest of b lists. It reports false when b has no
+// readable manifest, that is when no optimizer has processed its images.
+func Hrefs(b book.Book) (map[string]bool, bool) {
+	e, ok := b.Entry(ManifestPath)
+	if !ok {
+		return nil, false
+	}
+	var m manifest
+	if err := json.Unmarshal(e.Data, &m); err != nil {
+		return nil, false
+	}
+	hrefs := map[string]bool{}
+	for _, img := range m.Images {
+		hrefs[img.Href] = true
+	}
+	return hrefs, true
+}

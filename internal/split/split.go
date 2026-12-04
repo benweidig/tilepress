@@ -54,8 +54,55 @@ func (m moves) target(file, frag string) string {
 	return file
 }
 
-// Apply splits and merges the spine documents of b.
+// maxPasses bounds the passes of Apply. The second pass catches parts that rewritten links made
+// too long; more are a safeguard.
+const maxPasses = 4
+
+// Apply splits and merges the spine documents of b. It repeats until a pass splits nothing, so the
+// parts stay within the limits after their links are rewritten, and a second run changes nothing.
 func Apply(b book.Book) (book.Book, []finding.Finding, error) {
+	var findings []finding.Finding
+	origin := map[string]string{} // part path to the document of the source it comes from
+	parts := map[string]int{}     // document of the source to its number of parts
+	for range maxPasses {
+		next, more, split, err := once(b)
+		if err != nil {
+			return b, findings, err
+		}
+		b = next
+		for _, f := range more {
+			// Only the last pass knows which documents stay too long.
+			if f.Code != CodeTooLong || len(split) == 0 {
+				findings = append(findings, f)
+			}
+		}
+		for doc, paths := range split {
+			o, ok := origin[doc]
+			if !ok {
+				o, parts[doc] = doc, 1
+			}
+			for _, p := range paths {
+				origin[p] = o
+			}
+			parts[o] += len(paths) - 1
+		}
+		if len(split) == 0 {
+			break
+		}
+	}
+	if n := len(parts); n > 0 {
+		total := 0
+		for _, k := range parts {
+			total += k
+		}
+		findings = append(findings, finding.Finding{Code: CodeSplit,
+			Message: fmt.Sprintf("%s split into %d parts", count(n, "document"), total)})
+	}
+	return b, findings, nil
+}
+
+// once makes one pass. It returns the paths of the parts of every document it split.
+func once(b book.Book) (book.Book, []finding.Finding, map[string][]string, error) {
 	var findings []finding.Finding
 	var docs []*doc
 	for _, ref := range b.Package.Spine {
@@ -120,7 +167,6 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 	}
 
 	// Split long documents.
-	splitDocs, newParts := 0, 0
 	partPaths := map[string][]string{} // original path to the paths of its parts
 	var manifest strings.Builder
 	taken := map[string]bool{}
@@ -132,22 +178,14 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		ids[it.ID] = true
 	}
 	for _, d := range docs {
-		size := len(xhtml.Write(d.d))
-		if size <= splitAbove {
+		ps, long := splitDoc(d.d)
+		for _, size := range long {
+			findings = append(findings, finding.Finding{Path: d.item.Path, Code: CodeTooLong,
+				Message: fmt.Sprintf("%d KB without a place to split", size/1024)})
+		}
+		if len(ps) == 1 {
 			continue
 		}
-		t := number(d.body)
-		t.scale(size)
-		cutAt := cuts(t, candidates(d.body))
-		if len(cutAt) == 0 {
-			// Up to naturalUpTo a document may stay whole when it has no heading or scene break.
-			if size > naturalUpTo {
-				findings = append(findings, finding.Finding{Path: d.item.Path, Code: CodeTooLong,
-					Message: fmt.Sprintf("%d KB without a place to split", size/1024)})
-			}
-			continue
-		}
-		ps := parts(d.d, d.body, t, cutAt)
 		paths := []string{d.item.Path}
 		var spineIDs []string
 		for k := 1; k < len(ps); k++ {
@@ -164,14 +202,13 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		}
 		// Ids of the original document now live in the part that holds them.
 		idParts := map[string]string{}
-		for _, nd := range t.nodes {
-			if nd.n.Type != nethtml.ElementNode {
-				continue
-			}
-			for _, key := range []string{"id", "name"} {
-				if v, ok := xhtml.Attr(nd.n, key); ok && v != "" {
-					if _, seen := idParts[v]; !seen {
-						idParts[v] = paths[partOf(cutAt, nd.index)]
+		for k, p := range ps {
+			for _, n := range xhtml.Elements(find(p.Root, "body")) {
+				for _, key := range []string{"id", "name"} {
+					if v, ok := xhtml.Attr(n, key); ok && v != "" {
+						if _, seen := idParts[v]; !seen {
+							idParts[v] = paths[k]
+						}
 					}
 				}
 			}
@@ -181,15 +218,9 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		for k, p := range ps {
 			written[paths[k]] = p
 		}
-		splitDocs++
-		newParts += len(ps)
-	}
-	if splitDocs > 0 {
-		findings = append(findings, finding.Finding{Code: CodeSplit,
-			Message: fmt.Sprintf("%s split into %d parts", count(splitDocs, "document"), newParts)})
 	}
 	if len(written) == 0 && len(removed) == 0 {
-		return b, findings, nil
+		return b, findings, partPaths, nil
 	}
 	edit.Manifest = manifest.String()
 
@@ -232,15 +263,15 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 
 	opf, ok := b.Entry(b.Package.Path)
 	if !ok {
-		return b, findings, fmt.Errorf("package document %s missing", b.Package.Path)
+		return b, findings, nil, fmt.Errorf("package document %s missing", b.Package.Path)
 	}
 	data, err := book.EditPackage(opf.Data, edit)
 	if err != nil {
-		return b, findings, fmt.Errorf("edit package document: %w", err)
+		return b, findings, nil, fmt.Errorf("edit package document: %w", err)
 	}
 	pkg, err := book.ParsePackage(opf.Name, data)
 	if err != nil {
-		return b, findings, fmt.Errorf("edited package document: %w", err)
+		return b, findings, nil, fmt.Errorf("edited package document: %w", err)
 	}
 	opf.Data = data
 	b = b.WithEntry(opf)
@@ -253,7 +284,7 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		}
 		b = b.WithEntry(book.Entry{Name: p, Data: xhtml.Write(written[p]), Modified: modified})
 	}
-	return b, findings, nil
+	return b, findings, partPaths, nil
 }
 
 // empty reports whether a body has neither text nor content such as an image.
@@ -265,25 +296,31 @@ func empty(body *nethtml.Node) bool {
 }
 
 // partPath names part k of the document at p: chapter.xhtml becomes chapter-tp2.xhtml.
+// partSuffix is the suffix of a part made by an earlier pass or run.
+var partSuffix = regexp.MustCompile(`-tp\d+$`)
+
+// partPath names part k of the document at p, or the next free number after k. A part that is
+// split again numbers on from the name of its document.
 func partPath(p string, k int, taken map[string]bool) string {
 	ext := path.Ext(p)
-	stem := strings.TrimSuffix(p, ext)
-	name := fmt.Sprintf("%s-tp%d%s", stem, k, ext)
-	for taken[name] {
-		stem += "x"
-		name = fmt.Sprintf("%s-tp%d%s", stem, k, ext)
+	stem := partSuffix.ReplaceAllString(strings.TrimSuffix(p, ext), "")
+	for ; ; k++ {
+		if name := fmt.Sprintf("%s-tp%d%s", stem, k, ext); !taken[name] {
+			taken[name] = true
+			return name
+		}
 	}
-	taken[name] = true
-	return name
 }
 
+// partID names part k like partPath.
 func partID(id string, k int, ids map[string]bool) string {
-	n := fmt.Sprintf("%s-tp%d", id, k)
-	for ids[n] {
-		n += "x"
+	stem := partSuffix.ReplaceAllString(id, "")
+	for ; ; k++ {
+		if n := fmt.Sprintf("%s-tp%d", stem, k); !ids[n] {
+			ids[n] = true
+			return n
+		}
 	}
-	ids[n] = true
-	return n
 }
 
 // contentProperties are manifest properties that depend on what a document contains.
@@ -317,6 +354,36 @@ func properties(item book.Item, d xhtml.Document) string {
 
 func has(root *nethtml.Node, element string) bool {
 	return slices.ContainsFunc(xhtml.Elements(root), func(e *nethtml.Node) bool { return e.Data == element })
+}
+
+// splitDoc cuts doc into parts, and each part again until no part would be cut. Cuts are chosen
+// from estimated sizes, so only the real size of a part shows whether it still needs one. A
+// second run over the parts therefore finds nothing to do. It also returns the sizes of parts over
+// naturalUpTo that have no place to split.
+func splitDoc(doc xhtml.Document) ([]xhtml.Document, []int) {
+	body := find(doc.Root, "body")
+	size := len(xhtml.Write(doc))
+	if body == nil || size <= splitAbove {
+		return []xhtml.Document{doc}, nil
+	}
+	t := number(body)
+	t.scale(size)
+	cutAt := cuts(t, candidates(body))
+	if len(cutAt) == 0 {
+		// Up to naturalUpTo a document may stay whole when it has no heading or scene break.
+		if size > naturalUpTo {
+			return []xhtml.Document{doc}, []int{size}
+		}
+		return []xhtml.Document{doc}, nil
+	}
+	var out []xhtml.Document
+	var long []int
+	for _, p := range parts(doc, body, t, cutAt) {
+		sub, l := splitDoc(p)
+		out = append(out, sub...)
+		long = append(long, l...)
+	}
+	return out, long
 }
 
 func find(n *nethtml.Node, name string) *nethtml.Node {

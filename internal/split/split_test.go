@@ -248,3 +248,40 @@ func TestAnAnchorMergedIntoASplitDocumentFollowsItsPart(t *testing.T) {
 		t.Errorf("c: %s", c)
 	}
 }
+
+func TestALongTailIsCutAtItsLastBoundary(t *testing.T) {
+	// ARRANGE: 40 KB of paragraphs, then one block of 12 KB. No boundary lies beyond 48 KB.
+	b := paragraphs(1, 40) + "<p>41 " + strings.Repeat("long ", 2400) + "</p>"
+
+	// ACT
+	bk, findings := apply(t, `<p>a</p>`, b, `<p>c</p>`)
+
+	// ASSERT
+	if got := spine(bk); got != "a b b-tp2 c" {
+		t.Errorf("spine %s", got)
+	}
+	if len(findings) != 1 || findings[0].Code != CodeSplit {
+		t.Errorf("findings %v", findings)
+	}
+}
+
+func TestASecondRunFindsNothingToSplit(t *testing.T) {
+	// ARRANGE: escapes make the first half longer than the estimate, so the estimated cuts are off.
+	escaped := strings.Repeat("<p>"+strings.Repeat("a &amp; b &lt; c ", 60)+"</p>", 40)
+	b := `<h1>One</h1>` + escaped + `<h2>Two</h2>` + paragraphs(1, 30) + `<h2>Three</h2>` + paragraphs(100, 45)
+	once, _ := apply(t, `<p>a</p>`, b, `<p>c</p>`)
+
+	// ACT
+	twice, findings, err := Apply(once)
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 0 {
+		t.Errorf("findings %v", findings)
+	}
+	if spine(twice) != spine(once) {
+		t.Errorf("spine %s, then %s", spine(once), spine(twice))
+	}
+}

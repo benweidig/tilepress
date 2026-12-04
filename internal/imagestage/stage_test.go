@@ -375,3 +375,32 @@ func codes(findings []finding.Finding) string {
 	}
 	return strings.Join(c, " ")
 }
+
+func TestASecondRunKeepsTheImages(t *testing.T) {
+	// ARRANGE: a wide figure used twice. Scaled to the box, it is flat and low like an ornament.
+	img := `<p>The figure shows the environment chain.</p><p><img src="env.png" alt="Environments"/></p>`
+	b := fixture{files: map[string]string{
+		"a.xhtml": fmt.Sprintf(page, img+img),
+		"env.png": encode(t, "png", drawing(1152, 237)),
+	}, spine: []string{"a.xhtml"}}.build(t)
+	once, _ := run(t, b)
+
+	// ACT
+	twice, findings := run(t, once)
+
+	// ASSERT
+	if html := doc(t, twice, "a.xhtml"); strings.Count(html, `<img src="env.png"`) != 2 {
+		t.Errorf("images lost: %s", html)
+	}
+	before, _ := once.Entry("OEBPS/env.png")
+	after, _ := twice.Entry("OEBPS/env.png")
+	if !bytes.Equal(before.Data, after.Data) {
+		t.Error("the fallback was processed again")
+	}
+	if len(sidecars(t, twice)) != 1 {
+		t.Error("the sidecar was lost")
+	}
+	if c := codes(findings); c != "cover-missing" {
+		t.Errorf("findings %s", c)
+	}
+}

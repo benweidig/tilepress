@@ -1,6 +1,7 @@
 package bake
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -147,4 +148,44 @@ func TestStylesheetsAreReplaced(t *testing.T) {
 	if !strings.Contains(string(e.Data), `<head><title>t</title><link rel="stylesheet" type="text/css" href="../tilepress.css"/></head>`) {
 		t.Errorf("head of a.xhtml:\n%s", e.Data)
 	}
+}
+
+func TestABakedBookStaysAsItIs(t *testing.T) {
+	// ARRANGE
+	_, once, _ := bake(t, `th { font-weight: bold } .fn { font-size: 0.8em }`,
+		`<h1>C<span class="fn">HAPTER</span> 1</h1><table><tr><th>Start</th></tr></table>`)
+
+	// ACT
+	twice, findings, err := Apply(once)
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 0 {
+		t.Errorf("findings %v", findings)
+	}
+	for _, e := range once.Entries {
+		if got, _ := twice.Entry(e.Name); !bytes.Equal(got.Data, e.Data) {
+			t.Errorf("%s changed:\n%s\n%s", e.Name, e.Data, got.Data)
+		}
+	}
+}
+
+func TestCSSLossesAreReported(t *testing.T) {
+	// ACT
+	_, _, findings := bake(t, `@media screen { .it { font-style: italic } } p + p { text-indent: 1em }`,
+		`<style>p { margin: 0 }</style><p class="it">a</p>`)
+
+	// ASSERT
+	want := "CrossInk would lose 1 style block, 1 rule inside @media or @supports, 1 selector it cannot read; the formatting is baked into the markup"
+	for _, f := range findings {
+		if f.Code == CodeCSS {
+			if f.Message != want {
+				t.Errorf("message %q", f.Message)
+			}
+			return
+		}
+	}
+	t.Errorf("no %s finding in %v", CodeCSS, findings)
 }

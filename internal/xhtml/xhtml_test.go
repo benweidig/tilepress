@@ -226,6 +226,8 @@ func TestApply(t *testing.T) {
 	// ASSERT
 	if len(findings) != 1 || findings[0].Path != "OEBPS/a.xhtml" || findings[0].Code != CodeRepaired {
 		t.Errorf("findings %+v, want one repair of a.xhtml", findings)
+	} else if want := "not well-formed XML (line 3: element <br> closed by </p>)"; !strings.HasPrefix(findings[0].Message, want) {
+		t.Errorf("message %q, want the line", findings[0].Message)
 	}
 	for name, want := range map[string]string{"OEBPS/a.xhtml": "<br/>", "OEBPS/b.xhtml": "<section><p>fine</p></section>", "OEBPS/nav.xhtml": "<nav "} {
 		e, _ := got.Entry(name)
@@ -240,5 +242,42 @@ func TestApply(t *testing.T) {
 	}
 	if orig, _ := b.Entry("OEBPS/b.xhtml"); bytes.Contains(orig.Data, []byte("<script>")) == false {
 		t.Error("Apply changed its argument")
+	}
+}
+
+func TestFlattenedTables(t *testing.T) {
+	tests := []struct {
+		name, table string
+		want        int // index in tableReasons, or -1
+	}{
+		{"simple", `<table><tr><th>a</th><td>b</td></tr></table>`, -1},
+		{"eight columns", `<table><tr>` + strings.Repeat(`<td>x</td>`, 8) + `</tr></table>`, -1},
+		{"nine columns", `<table><tr>` + strings.Repeat(`<td>x</td>`, 9) + `</tr></table>`, 0},
+		{"colspan counts", `<table><tbody><tr><td colspan="5">x</td><td colspan="4">y</td></tr></tbody></table>`, 0},
+		{"long cell", `<table><tr><td>` + strings.Repeat("word ", 161) + `</td></tr></table>`, 1},
+		{"rowspan", `<table><tr><td rowspan="2">x</td></tr><tr><td>y</td></tr></table>`, 2},
+		{"rowspan of one", `<table><tr><td rowspan="1">x</td></tr></table>`, -1},
+		{"nested", `<table><tr><td><table><tr><td>x</td></tr></table></td></tr></table>`, 3},
+		{"image", `<table><tr><td><img src="a.png" alt=""/></td></tr></table>`, 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// ARRANGE
+			doc, _, err := Parse([]byte(`<html xmlns="http://www.w3.org/1999/xhtml"><body>` + tt.table + `</body></html>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// ACT
+			got := flattenedTables(doc.Root)
+
+			// ASSERT
+			switch {
+			case tt.want < 0 && len(got) != 0:
+				t.Errorf("flattened for %q", tableReasons[got[0]])
+			case tt.want >= 0 && (len(got) != 1 || got[0] != tt.want):
+				t.Errorf("got %v, want [%d]", got, tt.want)
+			}
+		})
 	}
 }

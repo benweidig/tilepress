@@ -3,6 +3,7 @@ package xhtml
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"tilepress/internal/book"
 	"tilepress/internal/finding"
@@ -13,6 +14,7 @@ const (
 	CodeRepaired   = "xhtml-repaired"
 	CodeUnreadable = "xhtml-unreadable"
 	CodeMathML     = "mathml-replaced"
+	CodeTables     = "tables-flattened"
 )
 
 // Apply rewrites every XHTML content document of a book as clean, well-formed XHTML.
@@ -22,6 +24,7 @@ const (
 func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 	var findings []finding.Finding
 	edits := map[string]book.ItemEdit{}
+	tables := make([]int, len(tableReasons)) // flattened tables by reason
 	for _, item := range b.Package.Manifest {
 		if item.MediaType != "application/xhtml+xml" {
 			continue
@@ -37,9 +40,12 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		}
 		if repaired {
 			findings = append(findings, finding.Finding{Path: item.Path, Code: CodeRepaired,
-				Message: "not well-formed XML; repaired with the HTML5 parser"})
+				Message: "not well-formed XML (" + problem(e.Data) + "); repaired with the HTML5 parser"})
 		}
 		c := Clean(doc)
+		for _, r := range flattenedTables(doc.Root) {
+			tables[r]++
+		}
 		if c.MathML > 0 {
 			findings = append(findings, finding.Finding{Path: item.Path, Code: CodeMathML,
 				Message: fmt.Sprintf("%d MathML formulas replaced by their text", c.MathML)})
@@ -58,11 +64,35 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		e.Store = false
 		b = b.WithEntry(e)
 	}
+	if f, ok := tablesFinding(tables); ok {
+		findings = append(findings, f)
+	}
 	if len(edits) == 0 {
 		return b, findings, nil
 	}
 	b, err := editPackage(b, book.PackageEdit{Items: edits})
 	return b, findings, err
+}
+
+// tablesFinding summarises the flattened tables of a book.
+func tablesFinding(tables []int) (finding.Finding, bool) {
+	total := 0
+	var parts []string
+	for i, n := range tables {
+		if n > 0 {
+			total += n
+			parts = append(parts, fmt.Sprintf("%d with %s", n, tableReasons[i]))
+		}
+	}
+	if total == 0 {
+		return finding.Finding{}, false
+	}
+	noun := "table"
+	if total > 1 {
+		noun += "s"
+	}
+	return finding.Finding{Code: CodeTables, Message: fmt.Sprintf("%d %s CrossInk shows as plain paragraphs: %s",
+		total, noun, strings.Join(parts, ", "))}, true
 }
 
 // editPackage applies an edit to the package document and parses it again.

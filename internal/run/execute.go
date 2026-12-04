@@ -52,6 +52,29 @@ type Result struct {
 	After    int64
 }
 
+// load reads the EPUB at name and refuses a book with DRM. It returns the file content as well.
+func load(name string) ([]byte, book.Book, error) {
+	src, err := os.ReadFile(name)
+	if err != nil {
+		return nil, book.Book{}, err
+	}
+	b, err := container.Read(src)
+	if err != nil {
+		return src, book.Book{}, err
+	}
+	return src, b, container.CheckDRM(b)
+}
+
+// Check runs transform on the EPUB at name in memory and returns its findings. Nothing is written.
+func Check(name string, transform Transform) ([]finding.Finding, error) {
+	_, b, err := load(name)
+	if err != nil {
+		return nil, err
+	}
+	_, findings, err := transform(b)
+	return findings, err
+}
+
 // Execute optimizes one item whose action writes.
 // Items whose action does not write are returned unchanged.
 func Execute(it Item, want marker.Marker, transform Transform) Result {
@@ -59,18 +82,9 @@ func Execute(it Item, want marker.Marker, transform Transform) Result {
 	if !it.Action.Writes() {
 		return res
 	}
-	src, err := os.ReadFile(it.Job.Source)
-	if err != nil {
-		res.Err = err
-		return res
-	}
+	src, b, err := load(it.Job.Source)
 	res.Before = int64(len(src))
-	b, err := container.Read(src)
 	if err != nil {
-		res.Err = err
-		return res
-	}
-	if err := container.CheckDRM(b); err != nil {
 		res.Err = err
 		return res
 	}

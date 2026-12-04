@@ -110,7 +110,7 @@ func TestFontsAreRemoved(t *testing.T) {
 	if got := manifest(b); got != "a nav tilepress-css" {
 		t.Errorf("manifest %s", got)
 	}
-	if got := message(findings, CodeRemoved); got != "3 embedded fonts removed" {
+	if got := message(findings, CodeRemoved); got != "3 embedded fonts removed: 1 TrueType, 1 OpenType, 1 WOFF; 1 obfuscated" {
 		t.Errorf("finding %q", got)
 	}
 }
@@ -211,6 +211,28 @@ func TestMonoIsAddedForCode(t *testing.T) {
 	}
 	if got := message(findings, CodeMissing); got != "" {
 		t.Errorf("missing %q: DejaVu Sans Mono draws ★", got)
+	}
+}
+
+func TestASecondRunKeepsTheMonoFont(t *testing.T) {
+	// ARRANGE
+	b, _ := apply(t, `<div class="pre">x := 1</div>`, `<p>n</p>`)
+
+	// ACT
+	b, findings, err := Apply(b)
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 0 {
+		t.Errorf("findings %v", findings)
+	}
+	if got := manifest(b); got != "a nav tilepress-css tilepress-mono" {
+		t.Errorf("manifest %s", got)
+	}
+	if sheet, _ := b.Entry("OEBPS/tilepress.css"); strings.Count(string(sheet.Data), "@font-face") != 1 {
+		t.Errorf("stylesheet\n%s", sheet.Data)
 	}
 }
 

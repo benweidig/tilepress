@@ -3,6 +3,7 @@
 package bake
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"path"
@@ -59,6 +60,7 @@ const (
 // Finding codes of this stage.
 const (
 	CodeHeadings = "headings-promoted"
+	CodeCSS      = "css-lost"
 )
 
 // doc is one content document during the run.
@@ -79,9 +81,13 @@ type candidate struct {
 
 // Apply bakes and strips the CSS of every content document.
 func Apply(b book.Book) (book.Book, []finding.Finding, error) {
+	if baked(b) {
+		return b, nil, nil
+	}
 	var findings []finding.Finding
 	var docs []*doc
 	sizes := map[float64]int{}
+	styleBlocks := 0
 	for _, it := range b.Package.Manifest {
 		if it.MediaType != "application/xhtml+xml" {
 			continue
@@ -94,6 +100,11 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		if err != nil {
 			continue // the XHTML stage reported it
 		}
+		for _, n := range xhtml.Elements(parsed.Root) {
+			if n.Data == "style" {
+				styleBlocks++
+			}
+		}
 		d := &doc{path: it.Path, isNav: slices.Contains(it.Properties, "nav"), d: parsed}
 		d.styles = css.Compute(parsed.Root, sheets(b, it.Path, parsed.Root))
 		d.body = find(parsed.Root, "body")
@@ -102,6 +113,9 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		}
 		d.countSizes(d.body, sizes)
 		docs = append(docs, d)
+	}
+	if f, ok := losses(b, styleBlocks); ok {
+		findings = append(findings, f)
 	}
 	base := commonSize(sizes)
 	var candidates []candidate
@@ -235,11 +249,71 @@ func isBlock(s css.Style) bool {
 	return s.Display != "inline" && s.Display != "inline-block" && s.Display != "contents"
 }
 
+// losses reports what CrossInk would lose from the publisher CSS if it read the book as it is.
+func losses(b book.Book, styleBlocks int) (finding.Finding, bool) {
+	var total css.Losses
+	large := 0
+	for _, it := range b.Package.Manifest {
+		if it.MediaType != "text/css" {
+			continue
+		}
+		if e, ok := b.Entry(it.Path); ok {
+			l := css.CrossInkLosses(string(e.Data))
+			total.Nested += l.Nested
+			total.Selectors += l.Selectors
+			if l.TooLarge {
+				large++
+			}
+		}
+	}
+	var parts []string
+	for _, p := range []struct {
+		n           int
+		one, plural string
+	}{
+		{styleBlocks, "style block", "style blocks"},
+		{total.Nested, "rule inside @media or @supports", "rules inside @media or @supports"},
+		{total.Selectors, "selector it cannot read", "selectors it cannot read"},
+		{large, "stylesheet over its limits", "stylesheets over its limits"},
+	} {
+		switch {
+		case p.n == 1:
+			parts = append(parts, "1 "+p.one)
+		case p.n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", p.n, p.plural))
+		}
+	}
+	if len(parts) == 0 {
+		return finding.Finding{}, false
+	}
+	return finding.Finding{Code: CodeCSS, Message: "CrossInk would lose " + strings.Join(parts, ", ") +
+		"; the formatting is baked into the markup"}, true
+}
+
+// baked reports whether the only stylesheet of b is the one this version writes. The markup of
+// such a book carries its formatting already, and baking it again would change it.
+func baked(b book.Book) bool {
+	n, own := 0, false
+	for _, it := range b.Package.Manifest {
+		if it.MediaType != "text/css" {
+			continue
+		}
+		n++
+		e, ok := b.Entry(it.Path)
+		own = ok && path.Base(it.Path) == StylesheetName && bytes.HasPrefix(e.Data, []byte(Stylesheet))
+	}
+	return n == 1 && own
+}
+
+// uniquePath returns p, or p with a number before the extension when p is taken. A stylesheet of
+// the book does not count as taken, because replaceStylesheets removes it.
 func uniquePath(b book.Book, p string) string {
 	ext := path.Ext(p)
 	stem := strings.TrimSuffix(p, ext)
 	for i := 2; ; i++ {
-		if _, taken := b.Entry(p); !taken {
+		if _, taken := b.Entry(p); !taken || slices.ContainsFunc(b.Package.Manifest, func(it book.Item) bool {
+			return it.MediaType == "text/css" && it.Path == p
+		}) {
 			return p
 		}
 		p = fmt.Sprintf("%s-%d%s", stem, i, ext)
@@ -316,7 +390,7 @@ func replaceStylesheets(b book.Book, cssPath string) (book.Book, error) {
 		}
 	}
 	id := "tilepress-css"
-	for slices.ContainsFunc(b.Package.Manifest, func(it book.Item) bool { return it.ID == id }) {
+	for slices.ContainsFunc(b.Package.Manifest, func(it book.Item) bool { return it.ID == id && it.MediaType != "text/css" }) {
 		id += "-x"
 	}
 	edit.Manifest = fmt.Sprintf("  <item id=\"%s\" href=\"%s\" media-type=\"text/css\"/>\n  ", id,

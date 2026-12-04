@@ -1,6 +1,7 @@
 package fonts
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/xml"
 	"fmt"
@@ -152,22 +153,6 @@ func (c counts) String() string {
 // the monospace font to a book with code. It runs after the CSS stage.
 func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 	var findings []finding.Finding
-	b, removed, err := removeFonts(b)
-	if err != nil {
-		return b, findings, err
-	}
-	if n := len(removed); n > 0 {
-		findings = append(findings, finding.Finding{Code: CodeRemoved, Message: fmt.Sprintf("%s removed", count(n, "embedded font"))})
-	}
-	b, kept, err := removeEncryption(b, removed)
-	if err != nil {
-		return b, findings, err
-	}
-	if kept {
-		findings = append(findings, finding.Finding{Path: encryptionPath, Code: CodeEncryption,
-			Message: "kept, because it lists files other than the removed fonts"})
-	}
-
 	ornaments, swapped, missing, monoMissing := 0, replaced{}, counts{}, counts{}
 	hasCode := false
 	for _, it := range b.Package.Manifest {
@@ -192,6 +177,28 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 			b = b.WithEntry(e)
 		}
 	}
+	// A book optimized before keeps the monospace font it got then.
+	own := ""
+	if hasCode {
+		own = ownMono(b)
+	}
+	encrypted := encryptedPaths(b)
+	b, removed, err := removeFonts(b, own)
+	if err != nil {
+		return b, findings, err
+	}
+	if n := len(removed); n > 0 {
+		findings = append(findings, finding.Finding{Code: CodeRemoved,
+			Message: fmt.Sprintf("%s removed: %s", count(n, "embedded font"), describeFonts(removed, encrypted))})
+	}
+	b, kept, err := removeEncryption(b, removed)
+	if err != nil {
+		return b, findings, err
+	}
+	if kept {
+		findings = append(findings, finding.Finding{Path: encryptionPath, Code: CodeEncryption,
+			Message: "kept, because it lists files other than the removed fonts"})
+	}
 	if ornaments > 0 {
 		findings = append(findings, finding.Finding{Code: CodeOrnaments,
 			Message: fmt.Sprintf("%s removed that the reader fonts cannot draw", count(ornaments, "ornament"))})
@@ -211,11 +218,21 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 		findings = append(findings, finding.Finding{Code: CodeMissing,
 			Message: fmt.Sprintf("%s in code the monospace font cannot draw: %s", count(n, "character"), monoMissing)})
 	}
-	b, err = addMono(b)
-	if err == nil {
+	b, err = addMono(b, own)
+	if err == nil && own == "" {
 		findings = append(findings, finding.Finding{Code: CodeMono, Message: "monospace font added for code"})
 	}
 	return b, findings, err
+}
+
+// ownMono returns the path of the monospace font a former run added, or "".
+func ownMono(b book.Book) string {
+	for _, it := range b.Package.Manifest {
+		if e, ok := b.Entry(it.Path); ok && isFont(it.MediaType, it.Path) && bytes.Equal(e.Data, monoFont) {
+			return it.Path
+		}
+	}
+	return ""
 }
 
 // count writes n with the noun in singular or plural.
@@ -226,18 +243,19 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// removeFonts deletes every font from the manifest and the container. It returns the removed paths.
-func removeFonts(b book.Book) (book.Book, map[string]bool, error) {
+// removeFonts deletes every font except keep from the manifest and the container. It returns the
+// removed paths.
+func removeFonts(b book.Book, keep string) (book.Book, map[string]bool, error) {
 	removed := map[string]bool{}
 	edit := book.PackageEdit{Items: map[string]book.ItemEdit{}}
 	for _, it := range b.Package.Manifest {
-		if isFont(it.MediaType, it.Path) {
+		if isFont(it.MediaType, it.Path) && it.Path != keep {
 			edit.Items[it.ID] = book.ItemEdit{Remove: true}
 			removed[it.Path] = true
 		}
 	}
 	for _, e := range b.Entries {
-		if !strings.HasPrefix(e.Name, "META-INF/") && isFont("", e.Name) {
+		if !strings.HasPrefix(e.Name, "META-INF/") && isFont("", e.Name) && e.Name != keep {
 			removed[e.Name] = true
 		}
 	}
@@ -252,6 +270,62 @@ func removeFonts(b book.Book) (book.Book, map[string]bool, error) {
 	}
 	b.Entries = slices.DeleteFunc(slices.Clone(b.Entries), func(e book.Entry) bool { return removed[e.Name] })
 	return b, removed, nil
+}
+
+// encryptedPaths returns the container paths encryption.xml lists. For fonts this is IDPF or
+// Adobe obfuscation.
+func encryptedPaths(b book.Book) map[string]bool {
+	out := map[string]bool{}
+	e, ok := b.Entry(encryptionPath)
+	if !ok {
+		return out
+	}
+	var doc struct {
+		Data []struct {
+			Ref struct {
+				URI string `xml:"URI,attr"`
+			} `xml:"CipherData>CipherReference"`
+		} `xml:"EncryptedData"`
+	}
+	if xml.Unmarshal(e.Data, &doc) == nil {
+		for _, d := range doc.Data {
+			out[book.ResolveHref("", d.Ref.URI)] = true
+		}
+	}
+	return out
+}
+
+// describeFonts lists the formats of the removed fonts, and how many were obfuscated.
+func describeFonts(removed, encrypted map[string]bool) string {
+	formats := map[string]int{}
+	obfuscated := 0
+	for p := range removed {
+		f := strings.ToUpper(strings.TrimPrefix(path.Ext(p), "."))
+		switch f {
+		case "TTF":
+			f = "TrueType"
+		case "OTF":
+			f = "OpenType"
+		case "WOFF", "WOFF2":
+		default:
+			f = "other"
+		}
+		formats[f]++
+		if encrypted[p] {
+			obfuscated++
+		}
+	}
+	var parts []string
+	for _, f := range []string{"TrueType", "OpenType", "WOFF", "WOFF2", "other"} {
+		if n := formats[f]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, f))
+		}
+	}
+	s := strings.Join(parts, ", ")
+	if obfuscated > 0 {
+		s += fmt.Sprintf("; %d obfuscated", obfuscated)
+	}
+	return s
 }
 
 // removeEncryption deletes encryption.xml when it only lists removed fonts. It reports whether the
@@ -280,8 +354,9 @@ func removeEncryption(b book.Book, removed map[string]bool) (book.Book, bool, er
 	return b, false, nil
 }
 
-// addMono adds the monospace font next to the only stylesheet and declares it there.
-func addMono(b book.Book) (book.Book, error) {
+// addMono adds the monospace font next to the only stylesheet and declares it there. With own set,
+// the font is in the book already and is only declared.
+func addMono(b book.Book, own string) (book.Book, error) {
 	var sheet book.Item
 	n := 0
 	for _, it := range b.Package.Manifest {
@@ -295,6 +370,12 @@ func addMono(b book.Book) (book.Book, error) {
 	css, ok := b.Entry(sheet.Path)
 	if !ok {
 		return b, fmt.Errorf("stylesheet %s missing", sheet.Path)
+	}
+	if own != "" {
+		if !bytes.Contains(css.Data, []byte(MonoFamily)) {
+			css.Data = append(slices.Clone(css.Data), monoRule(book.RelativeHref(sheet.Path, own))...)
+		}
+		return b.WithEntry(css), nil
 	}
 	fontPath := path.Join(path.Dir(sheet.Path), monoName)
 	for i := 2; ; i++ {

@@ -16,6 +16,7 @@ import (
 	"tilepress/internal/book"
 	"tilepress/internal/finding"
 	"tilepress/internal/images"
+	"tilepress/internal/marker"
 	"tilepress/internal/profile"
 	"tilepress/internal/pxc"
 	"tilepress/internal/xhtml"
@@ -25,6 +26,7 @@ import (
 const (
 	CodeUnreadable   = "image-unreadable"
 	CodeDecorations  = "images-decorative"
+	CodeUnsupported  = "images-unsupported"
 	CodeUnused       = "images-unused"
 	CodeCover        = "cover-declared"
 	CodeNoCover      = "cover-missing"
@@ -79,6 +81,13 @@ func Apply(b book.Book, p profile.Profile) (book.Book, []finding.Finding, error)
 	}
 	cover := s.cover(opf.Data)
 	refs := s.references()
+	if done, ok := pxc.Hrefs(b); ok {
+		return s.keep(opf, refs, done, cover)
+	}
+	if _, ok := b.Entry(marker.Path); ok {
+		return s.keep(opf, refs, nil, cover) // optimized before, without a sidecar
+	}
+	s.reportUnsupported(refs, cover)
 	decorative, unused := 0, 0
 	for _, it := range b.Package.Manifest {
 		if !isImage(it.MediaType) {
@@ -102,6 +111,56 @@ func Apply(b book.Book, p profile.Profile) (book.Book, []finding.Finding, error)
 	}
 	s.stripImageSizes()
 	return s.finish(opf)
+}
+
+// keep handles a book whose images an optimizer processed before, as its optimizer manifest or the
+// tilepress marker shows. Decoding and dithering them again would lose quality, and their scaled
+// sizes would read as decorations. The images stay as they are. Those shown without a sidecar,
+// other than the cover, are reported.
+func (s *stage) keep(opf book.Entry, refs map[string][]ref, done map[string]bool, cover string) (book.Book, []finding.Finding, error) {
+	without := 0
+	for _, it := range s.b.Package.Manifest {
+		if isImage(it.MediaType) && it.ID != cover && !done[it.Path] && slices.ContainsFunc(refs[it.Path], isImageRef) {
+			without++
+		}
+	}
+	if without > 0 {
+		s.report("", CodeSidecarLimit, fmt.Sprintf("%d images without sidecar; they show the fallback", without))
+	}
+	return s.finish(opf)
+}
+
+// reportUnsupported counts the used images CrossInk cannot show as they are.
+func (s *stage) reportUnsupported(refs map[string][]ref, cover string) {
+	counts := make([]int, len(firmwareReasons))
+	total := 0
+	for _, it := range s.b.Package.Manifest {
+		if !isImage(it.MediaType) || it.ID != cover && len(refs[it.Path]) == 0 {
+			continue
+		}
+		e, ok := s.b.Entry(it.Path)
+		if !ok {
+			continue
+		}
+		if r := firmwareProblem(it.Path, it.MediaType, e.Data); r >= 0 {
+			counts[r]++
+			total++
+		}
+	}
+	if total == 0 {
+		return
+	}
+	var parts []string
+	for i, n := range counts {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, firmwareReasons[i]))
+		}
+	}
+	noun := "image"
+	if total > 1 {
+		noun += "s"
+	}
+	s.report("", CodeUnsupported, fmt.Sprintf("%d %s CrossInk cannot show as they are: %s; converted", total, noun, strings.Join(parts, ", ")))
 }
 
 func isImage(mediaType string) bool {
