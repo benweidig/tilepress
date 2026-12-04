@@ -10,3 +10,6 @@ tools/firmware-check/out/
 /tilepress-calibrate.epub
 /tilepress-images.epub
 /tilepress-images/
+tools/epubcheck/lib/
+/test-books-out/
+/epubcheck*.log
