@@ -13,3 +13,8 @@ tools/firmware-check/out/
 tools/epubcheck/lib/
 /test-books-out/
 /epubcheck*.log
+
+# Build output of the justfile
+/tilepress
+/build/
+/dist/
