@@ -1,0 +1,4 @@
+# Store books for local testing; never committed
+test-books/
+
+.DS_Store
