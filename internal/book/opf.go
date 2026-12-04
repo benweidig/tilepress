@@ -20,8 +20,10 @@ var ErrNoPackage = errors.New("container.xml names no package document")
 // Package is the parsed package document (OPF).
 type Package struct {
 	// Path is the container path of the package document.
-	Path     string
-	Version  string
+	Path    string
+	Version string
+	// UniqueID is the id of the dc:identifier that identifies the book.
+	UniqueID string
 	Manifest []Item
 	Spine    []ItemRef
 }
@@ -66,6 +68,7 @@ func ParseContainer(data []byte) (string, error) {
 func ParsePackage(opfPath string, data []byte) (Package, error) {
 	var doc struct {
 		Version  string `xml:"version,attr"`
+		UniqueID string `xml:"unique-identifier,attr"`
 		Manifest []struct {
 			ID         string `xml:"id,attr"`
 			Href       string `xml:"href,attr"`
@@ -80,7 +83,7 @@ func ParsePackage(opfPath string, data []byte) (Package, error) {
 	if err := xml.Unmarshal(data, &doc); err != nil {
 		return Package{}, fmt.Errorf("parse %s: %w", opfPath, err)
 	}
-	pkg := Package{Path: opfPath, Version: doc.Version}
+	pkg := Package{Path: opfPath, Version: doc.Version, UniqueID: doc.UniqueID}
 	for _, it := range doc.Manifest {
 		pkg.Manifest = append(pkg.Manifest, Item{
 			ID:         it.ID,

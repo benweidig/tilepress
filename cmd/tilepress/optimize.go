@@ -13,7 +13,9 @@ import (
 	"tilepress/internal/finding"
 	"tilepress/internal/fonts"
 	"tilepress/internal/imagestage"
+	"tilepress/internal/lang"
 	"tilepress/internal/marker"
+	"tilepress/internal/meta"
 	"tilepress/internal/profile"
 	"tilepress/internal/run"
 	"tilepress/internal/split"
@@ -28,6 +30,7 @@ type optimizeFlags struct {
 	skip   bool
 	dryRun bool
 	report string
+	lang   string
 }
 
 func newOptimizeCmd(e env) *cobra.Command {
@@ -52,6 +55,9 @@ question decides whether all of them are replaced or skipped.`,
 			if f.force && f.skip {
 				return usageError{"--force and --skip exclude each other"}
 			}
+			if _, ok := lang.Primary(f.lang); f.lang != "" && !ok {
+				return usageError{"--lang needs a language code such as en or de-AT"}
+			}
 			if code := optimize(args, f, e); code != exitOK {
 				return exitError{code}
 			}
@@ -64,6 +70,7 @@ question decides whether all of them are replaced or skipped.`,
 	flags.BoolVarP(&f.skip, "skip", "s", false, "skip existing files without asking")
 	flags.BoolVarP(&f.dryRun, "dry-run", "n", false, "print what would happen and write nothing")
 	flags.StringVar(&f.report, "report", "", "write every finding to `FILE`")
+	flags.StringVar(&f.lang, "lang", "", "set dc:language to `CODE` instead of detecting it")
 	_ = cmd.MarkFlagDirname("output") // the flag exists, so this cannot fail
 	return cmd
 }
@@ -80,6 +87,10 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	}
 
 	want := marker.Marker{Tool: marker.Tool, Version: version, Profile: profileName}
+	if f.lang != "" {
+		want.Settings = map[string]string{"lang": f.lang}
+	}
+	transform := transformer(meta.Options{Lang: f.lang})
 	failed := 0
 	var items []run.Item
 	for _, j := range jobs {
@@ -151,13 +162,22 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	return exitCode(failed)
 }
 
-// transform runs every stage built so far.
-func transform(b book.Book) (book.Book, []finding.Finding, error) {
-	b, findings, err := xhtml.Apply(b)
+// transformer returns the function that runs every stage built so far.
+func transformer(o meta.Options) run.Transform {
+	return func(b book.Book) (book.Book, []finding.Finding, error) { return transform(b, o) }
+}
+
+func transform(b book.Book, o meta.Options) (book.Book, []finding.Finding, error) {
+	b, findings, err := meta.Apply(b, o)
 	if err != nil {
 		return b, findings, err
 	}
-	b, more, err := bake.Apply(b)
+	b, more, err := xhtml.Apply(b)
+	findings = append(findings, more...)
+	if err != nil {
+		return b, findings, err
+	}
+	b, more, err = bake.Apply(b)
 	findings = append(findings, more...)
 	if err != nil {
 		return b, findings, err
