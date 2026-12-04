@@ -16,7 +16,14 @@ var ErrEmptySVG = errors.New("svg has no size")
 
 // Rasterize draws an SVG at its own size, shrunk to fit box, and returns it in grey on white.
 // The size comes from the viewBox, which oksvg derives from width and height when it is missing.
-func Rasterize(data []byte, box image.Point) (*image.Gray, error) {
+// oksvg panics on some malformed values, such as an empty colour component. Such an SVG is
+// reported as an error, so that one broken image does not stop the run.
+func Rasterize(data []byte, box image.Point) (g *image.Gray, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			g, err = nil, fmt.Errorf("svg renderer failed: %v", r)
+		}
+	}()
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(data), oksvg.IgnoreErrorMode)
 	if err != nil {
 		return nil, fmt.Errorf("read svg: %w", err)

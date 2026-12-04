@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math/rand/v2"
+	"strings"
 	"testing"
 )
 
@@ -250,4 +251,20 @@ func distinct(v []uint8) int {
 		seen[x] = true
 	}
 	return len(seen)
+}
+
+func TestRasterizeReportsAnSVGThatCrashesTheRenderer(t *testing.T) {
+	// ARRANGE: oksvg indexes the last character of an empty colour component and panics.
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="rgb(,0,0)"/></svg>`
+
+	// ACT
+	g, err := Rasterize([]byte(svg), image.Pt(100, 100))
+
+	// ASSERT
+	if err == nil || g != nil {
+		t.Fatalf("got %v, %v; want an error", g, err)
+	}
+	if !strings.Contains(err.Error(), "svg renderer failed") {
+		t.Errorf("error %q", err)
+	}
 }
