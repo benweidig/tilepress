@@ -1,4 +1,4 @@
-// Command tilepress optimizes EPUB files for the CrossInk firmware on a BOOX Tiles.
+// Command tilepress optimizes EPUB files for the CrossInk firmware on a BOOX Picco.
 package main
 
 import (

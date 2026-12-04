@@ -5,7 +5,7 @@ Every fact below was read from the CrossInk source in `/workspace/crossink`.
 Paths are relative to that checkout.
 Recheck them when the firmware is updated.
 
-## Device: BOOX Tiles
+## Device: BOOX Picco
 
 - The CrossInk build target is `picco` (`platformio.ini`, `FREEINK_DEVICE_PICCO`).
 - The panel is 3.97", 800x480 portrait, about 235 PPI.

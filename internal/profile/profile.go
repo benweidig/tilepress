@@ -18,7 +18,7 @@ type Profile struct {
 	CoverBox image.Point
 }
 
-// Picco is the BOOX Tiles, measured with margins of 8 px left and right, 5 px top and bottom,
+// Picco is the BOOX Picco, measured with margins of 8 px left and right, 5 px top and bottom,
 // and the normal status bar.
 var Picco = Profile{
 	Name:          "picco",
