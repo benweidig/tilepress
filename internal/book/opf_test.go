@@ -119,3 +119,29 @@ func itemEqual(a, b Item) bool {
 	return a.ID == b.ID && a.Href == b.Href && a.Path == b.Path && a.MediaType == b.MediaType &&
 		slices.Equal(a.Properties, b.Properties)
 }
+
+func TestIsAbsoluteURL(t *testing.T) {
+	tests := []struct {
+		href string
+		want bool
+	}{
+		{"http://example.org/a.xhtml", true},
+		{"mailto:someone@example.org", true},
+		{"urn:isbn:123", true},
+		{"b.xhtml#fn:2", false},
+		{"#fn:2", false},
+		{"text/b.xhtml", false},
+		{"../a:b/c.xhtml", false},
+		{"1a:b", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		// ACT
+		got := IsAbsoluteURL(tt.href)
+
+		// ASSERT
+		if got != tt.want {
+			t.Errorf("IsAbsoluteURL(%q) = %v, want %v", tt.href, got, tt.want)
+		}
+	}
+}

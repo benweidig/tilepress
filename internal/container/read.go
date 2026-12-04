@@ -45,7 +45,7 @@ func Read(data []byte) (book.Book, error) {
 			Name:     f.Name,
 			Data:     content,
 			Modified: f.Modified,
-			Store:    f.Name == MimetypePath,
+			Store:    f.Method == zip.Store, // CrossInk reads its sidecars only when stored
 		})
 	}
 

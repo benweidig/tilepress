@@ -16,13 +16,14 @@ type Job struct {
 	Target string
 }
 
-// InPlace reports whether the job overwrites its source.
+// InPlace reports whether the job overwrites its source. Discover gives such a job the same
+// string for both, however the output folder was named.
 func (j Job) InPlace() bool { return j.Source == j.Target }
 
 // Discover returns one job per EPUB named by args.
 //
 // A file argument must be an EPUB. A folder argument is walked recursively; hidden files and
-// folders are skipped, and so is outDir itself. With an empty outDir every job is in place.
+// folders are skipped, and so is outDir inside it. An outDir equal to the folder means in place. With an empty outDir every job is in place.
 // Otherwise a file goes to outDir under its base name, and a folder keeps its structure below
 // outDir.
 func Discover(args []string, outDir string) ([]Job, error) {
@@ -52,6 +53,9 @@ func Discover(args []string, outDir string) ([]Job, error) {
 		absTarget, err := filepath.Abs(target)
 		if err != nil {
 			return err
+		}
+		if absTarget == absSource {
+			target = source
 		}
 		if other, ok := targets[absTarget]; ok {
 			return fmt.Errorf("%s and %s would both be written to %s", other, source, target)
@@ -86,7 +90,7 @@ func Discover(args []string, outDir string) ([]Job, error) {
 				return nil
 			}
 			if d.IsDir() {
-				if absOut != "" {
+				if absOut != "" && p != arg {
 					if abs, err := filepath.Abs(p); err == nil && abs == absOut {
 						return fs.SkipDir
 					}

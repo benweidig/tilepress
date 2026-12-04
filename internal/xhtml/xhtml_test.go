@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
 
 	"tilepress/internal/container"
 	"tilepress/internal/epubtest"
@@ -90,6 +92,38 @@ func TestParseRepairsBrokenMarkup(t *testing.T) {
 			}
 			if body != tt.want {
 				t.Errorf("body %q, want %q", body, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseConvertsUTF16(t *testing.T) {
+	src := strings.Replace(head, "UTF-8", "UTF-16", 1) + "<p>Gr\u00fc\u00dfe</p>" + tail
+	for _, tc := range []struct {
+		name string
+		enc  encoding.Encoding
+	}{
+		{"little endian with BOM", unicode.UTF16(unicode.LittleEndian, unicode.UseBOM)},
+		{"big endian with BOM", unicode.UTF16(unicode.BigEndian, unicode.UseBOM)},
+		{"little endian without BOM", unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// ARRANGE
+			encoded, err := tc.enc.NewEncoder().Bytes([]byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// ACT
+			doc, repaired, err := Parse(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := string(Write(doc))
+
+			// ASSERT
+			if repaired || !strings.Contains(out, "<p>Gr\u00fc\u00dfe</p>") || !strings.HasPrefix(out, `<?xml version="1.0" encoding="UTF-8"?>`) {
+				t.Errorf("repaired %v, output %q", repaired, out)
 			}
 		})
 	}

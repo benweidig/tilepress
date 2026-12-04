@@ -46,12 +46,29 @@ func (t *text) walk(n *html.Node, mono, isNav bool) {
 			before := t.ornaments
 			t.walk(c, m, isNav)
 			if t.ornaments > before && !isNav && slices.Contains(ornamentBlocks, c.Data) && empty(c) {
-				n.InsertBefore(&html.Node{Type: html.ElementNode, Data: "hr"}, c)
-				n.RemoveChild(c)
+				replaceByRule(c)
 			}
 		}
 		c = next
 	}
+}
+
+// replaceByRule replaces a block by <hr/>. The rule takes the block's id, and every id inside it
+// gets an empty div before the rule, so that links to them still lead here.
+func replaceByRule(block *html.Node) {
+	hr := &html.Node{Type: html.ElementNode, Data: "hr"}
+	if id, ok := xhtml.Attr(block, "id"); ok {
+		xhtml.SetAttr(hr, "id", id)
+	}
+	for _, e := range xhtml.Elements(block) {
+		if id, ok := xhtml.Attr(e, "id"); ok && e != block {
+			div := &html.Node{Type: html.ElementNode, Data: "div"}
+			xhtml.SetAttr(div, "id", id)
+			block.Parent.InsertBefore(div, block)
+		}
+	}
+	block.Parent.InsertBefore(hr, block)
+	block.Parent.RemoveChild(block)
 }
 
 // check counts characters the fonts cannot draw, and outside code removes ornaments and replaces

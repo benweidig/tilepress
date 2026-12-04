@@ -123,8 +123,12 @@ func TestEncryptionIsKeptWhenItListsOtherFiles(t *testing.T) {
 	b, findings := apply(t, `<p>a</p>`, `<p>n</p>`, enc)
 
 	// ASSERT
-	if _, ok := b.Entry("META-INF/encryption.xml"); !ok {
-		t.Error("encryption.xml removed")
+	e, ok := b.Entry("META-INF/encryption.xml")
+	if !ok {
+		t.Fatal("encryption.xml removed")
+	}
+	if strings.Contains(string(e.Data), "serif.otf") || !strings.Contains(string(e.Data), "OEBPS/text/a.xhtml") {
+		t.Errorf("encryption.xml should list a.xhtml only:\n%s", e.Data)
 	}
 	if message(findings, CodeEncryption) == "" {
 		t.Error("no finding")
@@ -155,6 +159,8 @@ func TestText(t *testing.T) {
 		{"ornament between words", `<p>a ❦ b</p>`, `<p>a b</p>`, ""},
 		{"ornament block", `<p class="center"><span>❦ ❦ ❦</span></p>`, `<hr/>`, ""},
 		{"asterism block", `<div><p>⁂</p></div>`, `<div><hr/></div>`, ""},
+		{"ornament heading keeps its id", `<h2 id="c3">❧</h2>`, `<hr id="c3"/>`, ""},
+		{"ids inside an ornament block stay", `<p id="s1"><span id="s2">❦</span><a id="s3"></a></p>`, `<div id="s2"></div><div id="s3"></div><hr id="s1"/>`, ""},
 		{"ornament beside an image stays a block", `<p>❦<img src="a.png" alt=""/></p>`, `<p><img src="a.png" alt=""/></p>`, ""},
 		{"symbol is reported, not removed", `<p>★ ★ ⇨</p>`, `<p>★ ★ ⇨</p>`,
 			"3 characters the reader fonts cannot draw: U+2605 ★ (2), U+21E8 ⇨ (1)"},

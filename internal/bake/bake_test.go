@@ -98,6 +98,12 @@ func TestBake(t *testing.T) {
 		{"kbd in a proportional font shorthand", `kbd { font: bold 1em Georgia, serif }`, `<p><kbd>x</kbd></p>`, `<p><b>x</b></p>`},
 		{"code in a monospace font", `body { font-family: Georgia } code { font-family: "Courier New", monospace }`, `<p><code>x</code></p>`, `<p><code>x</code></p>`},
 		{"code inherits no family", `p { font-family: Georgia }`, `<p><code>x</code></p>`, `<p><code>x</code></p>`},
+		{"upright em in an italic block", `.it { font-style: italic } .it em { font-style: normal }`, `<p class="it">Read <em>Ulysses</em> now</p>`, `<p><i>Read </i>Ulysses<i> now</i></p>`},
+		{"upright span in a bold block", `.bd { font-weight: bold } .lt { font-weight: normal }`, `<p class="bd">a <span class="lt">b</span> c</p>`, `<p><b>a </b>b<b> c</b></p>`},
+		{"block em in a div", `em.t { display: block }`, `<div><em class="t">Title</em>text</div>`, `<div><div><em>Title</em></div>text</div>`},
+		{"block strong in a div", `strong.t { display: block }`, `<div><strong class="t">Title</strong>text</div>`, `<div><div><strong>Title</strong></div>text</div>`},
+		{"scene break in small paragraphs", `p { font-size: 0.8em } .space { margin-top: 2em }`, `<p>a</p><p class="space">b</p>`, `<p>a</p><hr/><p>b</p>`},
+		{"indented quote in small paragraphs", `p { font-size: 0.8em } .ext { margin-left: 1.5em }`, `<p class="ext">a</p>`, `<blockquote><div>a</div></blockquote>`},
 		{"style element and attribute", `p { color: red }`, `<style>.x { font-style: italic }</style><p class="x" style="font-weight: bold">a</p>`, `<p><b><i>a</i></b></p>`},
 	}
 	for _, tt := range tests {

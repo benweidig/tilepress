@@ -292,7 +292,10 @@ func empty(body *nethtml.Node) bool {
 	if strings.TrimSpace(xhtml.TextContent(body)) != "" {
 		return false
 	}
-	return !slices.ContainsFunc(xhtml.Elements(body), func(e *nethtml.Node) bool { return slices.Contains(content, e.Data) })
+	return !slices.ContainsFunc(xhtml.Elements(body), func(e *nethtml.Node) bool {
+		local := e.Data[strings.LastIndex(e.Data, ":")+1:] // svg:image counts as image
+		return slices.Contains(content, local)
+	})
 }
 
 // partPath names part k of the document at p: chapter.xhtml becomes chapter-tp2.xhtml.
@@ -416,8 +419,8 @@ func rewriteDoc(root *nethtml.Node, orig, at string, m moves) bool {
 
 // rewriteHrefAt rewrites href, written in a file that was at orig and is at at now.
 func rewriteHrefAt(href, orig, at string, m moves) string {
-	if strings.Contains(href, ":") && !strings.HasPrefix(href, "#") {
-		return href // an absolute URL
+	if book.IsAbsoluteURL(href) {
+		return href
 	}
 	file, frag, _ := strings.Cut(href, "#")
 	target := orig

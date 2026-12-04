@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -328,28 +329,43 @@ func describeFonts(removed, encrypted map[string]bool) string {
 	return s
 }
 
-// removeEncryption deletes encryption.xml when it only lists removed fonts and files the book does
-// not contain. It reports whether the file stays.
+// encryptedData matches one EncryptedData element of encryption.xml, with any prefix.
+// The elements do not nest.
+var (
+	encryptedData = regexp.MustCompile(`(?s)<([A-Za-z_][\w.-]*:)?EncryptedData\b.*?</([A-Za-z_][\w.-]*:)?EncryptedData\s*>`)
+	cipherURI     = regexp.MustCompile(`URI\s*=\s*["']([^"']*)["']`)
+)
+
+// removeEncryption drops the entries of encryption.xml for removed fonts and for files the book
+// does not contain. The file is deleted when no entry is left. It reports whether the file stays.
 func removeEncryption(b book.Book, removed map[string]bool) (book.Book, bool, error) {
 	e, ok := b.Entry(encryptionPath)
 	if !ok {
 		return b, false, nil
 	}
-	var doc struct {
-		Data []struct {
-			Ref struct {
-				URI string `xml:"URI,attr"`
-			} `xml:"CipherData>CipherReference"`
-		} `xml:"EncryptedData"`
-	}
-	if err := xml.Unmarshal(e.Data, &doc); err != nil {
+	if xml.Unmarshal(e.Data, new(struct{})) != nil {
 		return b, true, nil // the DRM check accepted it, so leave it as it is
 	}
-	for _, d := range doc.Data {
-		p := book.ResolveHref("", d.Ref.URI)
-		if _, exists := b.Entry(p); exists && !removed[p] {
-			return b, true, nil
+	kept := 0
+	data := encryptedData.ReplaceAllFunc(e.Data, func(block []byte) []byte {
+		m := cipherURI.FindSubmatch(block)
+		if m == nil {
+			kept++
+			return block
 		}
+		p := book.ResolveHref("", html.UnescapeString(string(m[1])))
+		if _, exists := b.Entry(p); exists && !removed[p] {
+			kept++
+			return block
+		}
+		return nil
+	})
+	if kept > 0 {
+		if !bytes.Equal(data, e.Data) {
+			e.Data = data
+			b = b.WithEntry(e)
+		}
+		return b, true, nil
 	}
 	b.Entries = slices.DeleteFunc(slices.Clone(b.Entries), func(e book.Entry) bool { return e.Name == encryptionPath })
 	return b, false, nil

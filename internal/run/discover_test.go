@@ -109,3 +109,40 @@ func touch(t *testing.T, root string, names ...string) {
 		}
 	}
 }
+
+func TestDiscoverInPlace(t *testing.T) {
+	// ARRANGE
+	root := t.TempDir()
+	lib := filepath.Join(root, "lib")
+	if err := os.MkdirAll(lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lib, "a.epub"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(lib)
+
+	tests := []struct {
+		name   string
+		args   []string
+		outDir string
+	}{
+		{"output folder given as an absolute path", []string{"a.epub"}, lib},
+		{"output folder equal to the input folder", []string{lib}, lib},
+		{"output folder given as dot", []string{"."}, "."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// ACT
+			jobs, err := Discover(tt.args, tt.outDir)
+
+			// ASSERT
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(jobs) != 1 || !jobs[0].InPlace() {
+				t.Errorf("jobs %+v, want one job in place", jobs)
+			}
+		})
+	}
+}

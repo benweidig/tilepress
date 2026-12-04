@@ -173,3 +173,50 @@ func assertNoTempFiles(t *testing.T, dir string) {
 		t.Errorf("temporary files left: %v", left)
 	}
 }
+
+func TestWriteFileAtomicWritesThroughASymlink(t *testing.T) {
+	// ARRANGE
+	dir := t.TempDir()
+	target := filepath.Join(dir, "book.epub")
+	link := filepath.Join(dir, "link.epub")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	// ACT
+	err := WriteFileAtomic(link, []byte("new"))
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link was replaced: %v, %v", info, err)
+	}
+	data, _ := os.ReadFile(target)
+	if string(data) != "new" {
+		t.Errorf("target holds %q, want the new content", data)
+	}
+	if info, _ := os.Stat(target); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want the old mode 0600", info.Mode().Perm())
+	}
+}
+
+func TestWriteFileAtomicCreatesNewFilesReadable(t *testing.T) {
+	// ARRANGE
+	name := filepath.Join(t.TempDir(), "new.epub")
+
+	// ACT
+	err := WriteFileAtomic(name, []byte("x"))
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(name); info.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v, want 0644", info.Mode().Perm())
+	}
+}

@@ -268,3 +268,32 @@ func TestRasterizeReportsAnSVGThatCrashesTheRenderer(t *testing.T) {
 		t.Errorf("error %q", err)
 	}
 }
+
+func TestRasterizeTakesTheSizeFromWidthAndHeight(t *testing.T) {
+	const shape = `<rect width="100%" height="100%" fill="black"/>`
+	tests := []struct {
+		name string
+		svg  string
+		want image.Point
+	}{
+		{"width and height in px", `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 4 3">` + shape + `</svg>`, image.Pt(400, 300)},
+		{"width and height in mm", `<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="148mm" viewBox="0 0 210 148">` + shape + `</svg>`, image.Pt(794, 560)},
+		{"width only", `<svg xmlns="http://www.w3.org/2000/svg" width="200" viewBox="0 0 4 3">` + shape + `</svg>`, image.Pt(200, 150)},
+		{"percentages", `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 40 30">` + shape + `</svg>`, image.Pt(40, 30)},
+		{"viewBox only", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30">` + shape + `</svg>`, image.Pt(40, 30)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// ACT
+			g, err := Rasterize([]byte(tt.svg), image.Pt(2000, 2000))
+
+			// ASSERT
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := g.Bounds().Size(); got != tt.want {
+				t.Errorf("size %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

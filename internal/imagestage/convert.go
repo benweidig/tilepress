@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -82,7 +83,9 @@ func (s *stage) uniquePath(stem, ext string) string {
 }
 
 // replaceInlineSVG turns every top-level svg of a document into an img.
-// An svg that only wraps one image points the img at that image. Any other svg is rasterised.
+// An svg that only wraps one image points the img at that image. An svg that holds images among
+// other shapes becomes those images and its text, because the renderer draws no <image>.
+// Any other svg is rasterised.
 // The document's manifest item loses its svg property.
 func (s *stage) replaceInlineSVG(docPath string) {
 	doc := s.docs[docPath]
@@ -96,6 +99,19 @@ func (s *stage) replaceInlineSVG(docPath string) {
 		if href, ok := wrappedImage(n); ok {
 			xhtml.SetAttr(img, "src", href)
 			xhtml.SetAttr(img, "alt", title)
+		} else if hrefs := svgImages(n); len(hrefs) > 0 {
+			for _, href := range hrefs {
+				e := &nethtml.Node{Type: nethtml.ElementNode, Data: "img"}
+				xhtml.SetAttr(e, "src", href)
+				xhtml.SetAttr(e, "alt", title)
+				n.Parent.InsertBefore(e, n)
+			}
+			if text := svgText(n); text != "" {
+				n.Parent.InsertBefore(&nethtml.Node{Type: nethtml.ElementNode, Data: "br"}, n)
+				n.Parent.InsertBefore(&nethtml.Node{Type: nethtml.TextNode, Data: text}, n)
+			}
+			img = nil
+			s.report(docPath, CodeSVG, "inline SVG with images kept as its images and text; shapes dropped")
 		} else if src, ok := s.rasterizeInline(docPath, n); ok {
 			xhtml.SetAttr(img, "src", src)
 			xhtml.SetAttr(img, "alt", title)
@@ -135,16 +151,47 @@ func wrappedImage(svg *nethtml.Node) (string, bool) {
 		switch e.Data {
 		case "image":
 			images++
-			if v, ok := xhtml.Attr(e, "xlink:href"); ok {
-				href = v
-			} else {
-				href, _ = xhtml.Attr(e, "href")
-			}
+			href = imageHref(e)
 		case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "use":
 			return "", false
 		}
 	}
 	return href, images == 1 && href != ""
+}
+
+// imageHref returns the href of an svg image element.
+func imageHref(e *nethtml.Node) string {
+	if v, ok := xhtml.Attr(e, "xlink:href"); ok {
+		return v
+	}
+	v, _ := xhtml.Attr(e, "href")
+	return v
+}
+
+// svgImages returns the hrefs of the image elements of an svg, in document order.
+func svgImages(svg *nethtml.Node) []string {
+	var hrefs []string
+	for _, e := range xhtml.Elements(svg) {
+		if e.Data == "image" {
+			if href := imageHref(e); href != "" {
+				hrefs = append(hrefs, href)
+			}
+		}
+	}
+	return hrefs
+}
+
+// svgText returns the text of the text elements of an svg, joined by spaces.
+func svgText(svg *nethtml.Node) string {
+	var parts []string
+	for _, e := range xhtml.Elements(svg) {
+		if e.Data == "text" {
+			if t := strings.Join(strings.Fields(xhtml.TextContent(e)), " "); t != "" {
+				parts = append(parts, t)
+			}
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 func svgTitle(svg *nethtml.Node) string {
@@ -248,14 +295,33 @@ func metaCover(opf []byte) string {
 	return ""
 }
 
-// guessCover picks an image named cover, or the only image of a first spine page without text.
+// guessCover picks the only image of a first spine page without text, or else an image whose
+// ID or file name has the word cover.
 func (s *stage) guessCover() string {
+	if id := s.coverPageImage(); id != "" {
+		return id
+	}
 	for _, it := range s.b.Package.Manifest {
-		if isImage(it.MediaType) && (strings.Contains(strings.ToLower(it.ID), "cover") ||
-			strings.Contains(strings.ToLower(path.Base(it.Path)), "cover")) {
+		if isImage(it.MediaType) && (isCoverName(it.ID) || isCoverName(path.Base(it.Path))) {
 			return it.ID
 		}
 	}
+	return ""
+}
+
+var (
+	// coverName matches cover as a word, also as coverimage or cover1.
+	coverName = regexp.MustCompile(`(?i)(^|[^a-z])cover(image|img|page|art|[0-9])*($|[^a-z])`)
+	// backCover matches the back cover, which is no cover image.
+	backCover = regexp.MustCompile(`(?i)back[^a-z]?cover`)
+)
+
+func isCoverName(name string) bool {
+	return coverName.MatchString(name) && !backCover.MatchString(name)
+}
+
+// coverPageImage returns the only image of a first spine page without text.
+func (s *stage) coverPageImage() string {
 	if len(s.b.Package.Spine) == 0 {
 		return ""
 	}

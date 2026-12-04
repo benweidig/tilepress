@@ -75,14 +75,8 @@ func (d *doc) inline(n *html.Node, have markup) {
 	for _, f := range need {
 		*f.has(&inner) = true
 	}
-	if !d.blockLike(n, st) {
-		wrap(children(n), need)
-		for _, c := range children(n) {
-			d.inline(c, inner)
-		}
-		return
-	}
-	// In a block only runs of inline content can be wrapped. Child blocks format themselves.
+	// Only runs of inline content can be wrapped. Child blocks format themselves, and so does
+	// a child whose CSS takes away bold or italic.
 	var run []*html.Node
 	flush := func() {
 		if hasText(run) {
@@ -97,8 +91,9 @@ func (d *doc) inline(n *html.Node, have markup) {
 		}
 		run = nil
 	}
+	block := d.blockLike(n, st)
 	for _, c := range children(n) {
-		if cs, ok := d.style(c); ok && d.blockLike(c, cs) {
+		if cs, ok := d.style(c); ok && (block && d.blockLike(c, cs) || refuses(cs, need)) {
 			flush()
 			d.inline(c, have)
 			continue
@@ -106,6 +101,13 @@ func (d *doc) inline(n *html.Node, have markup) {
 		run = append(run, c)
 	}
 	flush()
+}
+
+// refuses reports whether an element's own style takes away bold or italic that need would
+// add around it. Those two inherit, so a wrapper would give them back. The other features
+// cannot be taken away by a child.
+func refuses(st css.Style, need []feature) bool {
+	return slices.ContainsFunc(need, func(f feature) bool { return (f.tag == "b" || f.tag == "i") && !f.want(st) })
 }
 
 // codeTags are the elements CrossInk and the fonts stage set in a monospace font.
@@ -215,13 +217,13 @@ func (d *doc) blocks() []candidate {
 		}
 		switch {
 		case n.Data == "blockquote":
-			if st.Indent() < keepQuoteIndent || containsImage(n) || insideQuote(n) {
+			if d.em(st.Indent()) < keepQuoteIndent || containsImage(n) || insideQuote(n) {
 				n.Data = "div"
 			}
 		case n.Data == "dd" && containsImage(n):
 			// Rename would make it a blockquote, whose inset would shrink the image.
 			n.Data = "div"
-		case quotable(n.Data) && st.Indent() >= quoteIndent && st.Align != "center" && st.Align != "right" &&
+		case quotable(n.Data) && d.em(st.Indent()) >= quoteIndent && st.Align != "center" && st.Align != "right" &&
 			!containsImage(n) && !insideQuote(n) && hasText([]*html.Node{n}) && d.passage(n, bodyText):
 			if !containsBlock(d, n) {
 				wrapChildren(n, "div") // EPUB 2 allows no text directly in a blockquote
@@ -231,7 +233,8 @@ func (d *doc) blocks() []candidate {
 			// A div is not allowed here. Line breaks give the same lines.
 			d.breakAround(n)
 		case st.Display == "block" && inlineElements[n.Data]:
-			if n.Data == "a" {
+			if n.Data == "a" || formattingTag(n.Data) {
+				// The tag carries a link or formatting, so it stays inside a new div.
 				div := &html.Node{Type: html.ElementNode, Data: "div"}
 				n.Parent.InsertBefore(div, n)
 				n.Parent.RemoveChild(n)
@@ -241,7 +244,7 @@ func (d *doc) blocks() []candidate {
 			}
 		}
 		n.DataAtom = 0
-		if quotable(n.Data) && st.MarginTop >= sceneBreakMargin && st.FontSize/d.base < headingSize && d.followsText(n) {
+		if quotable(n.Data) && d.em(st.MarginTop) >= sceneBreakMargin && st.FontSize/d.base < headingSize && d.followsText(n) {
 			n.Parent.InsertBefore(&html.Node{Type: html.ElementNode, Data: "hr"}, n)
 		}
 		if c, ok := d.headingCandidate(n, st); ok {
@@ -249,6 +252,22 @@ func (d *doc) blocks() []candidate {
 		}
 	}
 	return cands
+}
+
+// em converts a length in root em into em of the book's common text size, which CrossInk
+// shows at its own font size.
+func (d *doc) em(v float64) float64 {
+	if d.base <= 0 {
+		return v
+	}
+	return v / d.base
+}
+
+// formattingTag reports a tag that CrossInk shows as bold, italic, underlined, struck through
+// or in its monospace font.
+func formattingTag(name string) bool {
+	return slices.ContainsFunc(features, func(f feature) bool { return slices.Contains(f.tags, name) }) ||
+		slices.Contains(codeTags, name) || name == "tt"
 }
 
 // phrasingOnly reports an element whose content may only be text and inline elements.

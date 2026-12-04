@@ -212,3 +212,38 @@ func TestCheckDRM(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredEntriesStayStoredAfterAReadBack(t *testing.T) {
+	// ARRANGE: a written book with a sidecar, read back as a second run reads it
+	b, err := Read(epubtest.Build(t, epubtest.Minimal()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = b.WithEntry(book.Entry{Name: "META-INF/crossink/pxc/a.pxc2", Data: []byte("PXC2...."), Store: true})
+	var once bytes.Buffer
+	if err := Write(&once, b); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Read(once.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ACT
+	var twice bytes.Buffer
+	if err := Write(&twice, again); err != nil {
+		t.Fatal(err)
+	}
+
+	// ASSERT
+	zr, err := zip.NewReader(bytes.NewReader(twice.Bytes()), int64(twice.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		wantStored := f.Name == MimetypePath || f.Name == "META-INF/crossink/pxc/a.pxc2"
+		if (f.Method == zip.Store) != wantStored {
+			t.Errorf("%s: method %d, stored wanted: %v", f.Name, f.Method, wantStored)
+		}
+	}
+}

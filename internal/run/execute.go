@@ -110,8 +110,16 @@ func Execute(it Item, want marker.Marker, transform Transform) Result {
 }
 
 // WriteFileAtomic writes data to a temporary file next to name and renames it over name.
-// An interrupted write leaves name untouched.
+// An interrupted write leaves name untouched. A symlink is followed, so the file it points at is
+// replaced, and an existing file keeps its mode. A new file gets mode 0644.
 func WriteFileAtomic(name string, data []byte) error {
+	mode := os.FileMode(0o644)
+	if resolved, err := filepath.EvalSymlinks(name); err == nil {
+		name = resolved
+		if info, err := os.Stat(name); err == nil {
+			mode = info.Mode().Perm()
+		}
+	}
 	dir := filepath.Dir(name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -131,7 +139,7 @@ func WriteFileAtomic(name string, data []byte) error {
 	if err := tmp.Sync(); err != nil {
 		return cleanup(err)
 	}
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		return cleanup(err)
 	}
 	if err := tmp.Close(); err != nil {

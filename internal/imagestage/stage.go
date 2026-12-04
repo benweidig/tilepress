@@ -92,10 +92,14 @@ func Apply(b book.Book, p profile.Profile) (book.Book, []finding.Finding, error)
 	s.resolveSrcsets(cover)
 	refs := s.references()
 	s.reportUnsupported(refs, cover)
+	inSpine := map[string]bool{}
+	for _, ref := range b.Package.Spine {
+		inSpine[ref.IDRef] = true
+	}
 	decorative, unused := 0, 0
 	for _, it := range b.Package.Manifest {
-		if !isImage(it.MediaType) {
-			continue
+		if !isImage(it.MediaType) || inSpine[it.ID] {
+			continue // an image in the spine is a page of its own, not a picture in a page
 		}
 		switch {
 		case it.ID == cover:
@@ -213,7 +217,7 @@ func (s *stage) references() map[string][]ref {
 	for _, d := range s.order {
 		for _, n := range xhtml.Elements(s.docs[d].Root) {
 			for _, key := range []string{"src", "href", "xlink:href", "data", "poster"} {
-				if v, ok := xhtml.Attr(n, key); ok && v != "" && !strings.Contains(v, ":") {
+				if v, ok := xhtml.Attr(n, key); ok && v != "" && !book.IsAbsoluteURL(v) {
 					p := book.ResolveHref(d, v)
 					refs[p] = append(refs[p], ref{d, n, key})
 				}
@@ -258,8 +262,14 @@ func (s *stage) convertContent(it book.Item, refs []ref) int {
 			}
 		}
 	} else {
+		uses := 0
 		for _, r := range refs {
-			if isImageRef(r) && s.simplify(r, size, len(refs)) {
+			if isImageRef(r) {
+				uses++ // a link to the image shows nothing
+			}
+		}
+		for _, r := range refs {
+			if isImageRef(r) && s.simplify(r, size, uses) {
 				decorative++
 			}
 		}

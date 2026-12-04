@@ -448,9 +448,47 @@ func TestCheckUsesTheBoxOfTheMarker(t *testing.T) {
 
 	// ACT
 	_, text := cli(t, "", false, "check", filepath.Join(out, "photo.epub"))
+	_, control := cli(t, "", false, "check", "--json", filepath.Join(out, "photo.epub"))
 
 	// ASSERT
-	if strings.Contains(text, "images-too-large") {
+	if strings.Contains(text, "images-too-large") || strings.Contains(text, "failed:") {
 		t.Errorf("the photo was measured against the default box:\n%s", text)
+	}
+	if !strings.Contains(control, `"book"`) {
+		t.Errorf("check did not report the book:\n%s", control)
+	}
+}
+
+func TestASecondRunKeepsTheSidecarsStored(t *testing.T) {
+	// ARRANGE
+	src := pictureBook(t, 900, 900)
+	out := filepath.Join(t.TempDir(), "sd")
+	if code, text := cli(t, "", false, "optimize", "-o", out, src); code != exitOK {
+		t.Fatalf("setup run: exit %d:\n%s", code, text)
+	}
+
+	// ACT: optimize the optimized book in place
+	code, text := cli(t, "", false, "optimize", "--force", filepath.Join(out, "photo.epub"))
+
+	// ASSERT
+	if code != exitOK {
+		t.Fatalf("exit %d:\n%s", code, text)
+	}
+	z, err := zip.OpenReader(filepath.Join(out, "photo.epub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	sidecars := 0
+	for _, f := range z.File {
+		if strings.HasPrefix(f.Name, "META-INF/crossink/") {
+			sidecars++
+			if f.Method != zip.Store {
+				t.Errorf("%s is compressed; the firmware reads only stored entries", f.Name)
+			}
+		}
+	}
+	if sidecars < 3 {
+		t.Errorf("%d CrossInk entries, want the manifest, the index and a sidecar", sidecars)
 	}
 }

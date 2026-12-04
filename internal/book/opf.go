@@ -108,3 +108,19 @@ func ResolveHref(base, href string) string {
 	}
 	return path.Clean(path.Join(path.Dir(base), href))
 }
+
+// IsAbsoluteURL reports whether href starts with a URL scheme, such as http: or mailto:.
+// A colon after the path, as in a#fn:2, belongs to the fragment and makes no URL.
+func IsAbsoluteURL(href string) bool {
+	scheme, _, ok := strings.Cut(href, ":")
+	if !ok || scheme == "" || strings.ContainsAny(scheme, "/?#") {
+		return false
+	}
+	for i, r := range scheme {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+		if !letter && (i == 0 || !(r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.')) {
+			return false
+		}
+	}
+	return true
+}

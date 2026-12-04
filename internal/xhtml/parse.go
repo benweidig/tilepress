@@ -12,6 +12,8 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/unicode"
 )
 
 // ErrNoRoot reports a document without an html element.
@@ -33,10 +35,35 @@ func Parse(data []byte) (doc Document, repaired bool, err error) {
 	return doc, true, err
 }
 
+// utf16Label matches the encoding name in the declaration of a UTF-16 document.
+var utf16Label = regexp.MustCompile(`(?i)utf-?16(le|be)?`)
+
 var encodingDecl = regexp.MustCompile(`^\s*<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']`)
 
-// toUTF8 converts a document whose XML declaration names another encoding.
+// utf16 returns the encoding of a UTF-16 document, found from its byte order mark or from the
+// first character, which is a "<" in an XML document. It returns nil for any other document.
+func utf16(data []byte) encoding.Encoding {
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}), bytes.HasPrefix(data, []byte{'<', 0}):
+		return unicode.UTF16(unicode.LittleEndian, unicode.UseBOM)
+	case bytes.HasPrefix(data, []byte{0xFE, 0xFF}), bytes.HasPrefix(data, []byte{0, '<'}):
+		return unicode.UTF16(unicode.BigEndian, unicode.UseBOM)
+	}
+	return nil
+}
+
+// toUTF8 converts a UTF-16 document, or one whose XML declaration names another encoding.
 func toUTF8(data []byte) ([]byte, error) {
+	if enc := utf16(data); enc != nil {
+		out, err := enc.NewDecoder().Bytes(data)
+		if err != nil {
+			return nil, fmt.Errorf("encoding UTF-16: %w", err)
+		}
+		// The declaration still names UTF-16. The writer replaces it.
+		return encodingDecl.ReplaceAllFunc(out, func(d []byte) []byte {
+			return utf16Label.ReplaceAll(d, []byte("UTF-8"))
+		}), nil
+	}
 	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
 	m := encodingDecl.FindSubmatch(data)
 	if m == nil {

@@ -536,3 +536,112 @@ func TestASmallBoxKeepsSVGFigures(t *testing.T) {
 		}
 	}
 }
+
+func TestAnSVGPageInTheSpineStays(t *testing.T) {
+	// ARRANGE: an SVG document read as a page of its own, referenced by no XHTML document
+	b := fixture{files: map[string]string{
+		"page.svg":  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400"/></svg>`,
+		"a.xhtml":   fmt.Sprintf(page, `<p>text</p>`),
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"page.svg", "a.xhtml"}}.build(t)
+
+	// ACT
+	got, findings := run(t, b)
+
+	// ASSERT
+	if _, ok := got.Entry("OEBPS/page.svg"); !ok {
+		t.Error("page.svg was removed")
+	}
+	if _, ok := item(got, "page-svg"); !ok {
+		t.Error("page.svg left the manifest while the spine still names it")
+	}
+	if strings.Contains(codes(findings), CodeUnused) {
+		t.Errorf("findings %s", codes(findings))
+	}
+}
+
+func TestAnInlineSVGWithAnImageKeepsTheImage(t *testing.T) {
+	// ARRANGE: a photo with a caption drawn as SVG text. oksvg draws no <image>.
+	b := fixture{files: map[string]string{
+		"a.xhtml": fmt.Sprintf(page, `<div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500">`+
+			`<image width="600" height="450" xlink:href="p.jpg"/><text x="10" y="480">The harbour at dawn</text></svg></div>`),
+		"p.jpg":     encode(t, "jpeg", photo(600, 450)),
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"a.xhtml"}}.build(t)
+
+	// ACT
+	got, _ := run(t, b)
+
+	// ASSERT
+	html := doc(t, got, "a.xhtml")
+	if !strings.Contains(html, `<img src="p.jpg"`) || !strings.Contains(html, "The harbour at dawn") {
+		t.Errorf("photo or caption lost: %s", html)
+	}
+	if _, ok := got.Entry("OEBPS/p.jpg"); !ok {
+		t.Error("p.jpg was removed")
+	}
+}
+
+func TestALinkToAnImageIsNoSecondUse(t *testing.T) {
+	// ARRANGE: a small formula image that links to itself, shown once
+	b := fixture{files: map[string]string{
+		"a.xhtml":   fmt.Sprintf(page, `<p><a href="eq.png"><img src="eq.png" alt="formula"/></a></p>`),
+		"eq.png":    encode(t, "png", drawing(140, 60)),
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"a.xhtml"}}.build(t)
+
+	// ACT
+	got, _ := run(t, b)
+
+	// ASSERT
+	if html := doc(t, got, "a.xhtml"); strings.Contains(html, "<hr") || !strings.Contains(html, `<img src="eq.png"`) {
+		t.Errorf("the formula was taken for an ornament: %s", html)
+	}
+}
+
+func TestCoverGuess(t *testing.T) {
+	coverPage := fmt.Sprintf(page, `<div><img src="front.jpg" alt=""/></div>`)
+	chapter := fmt.Sprintf(page, `<p>The discovery came late in the voyage.</p><p><img src="discovery.jpg" alt="map"/></p>`)
+	tests := []struct {
+		name  string
+		files map[string]string
+		spine []string
+		want  string
+	}{
+		{"the first page wins over a name", map[string]string{
+			"front.xhtml": coverPage, "a.xhtml": chapter,
+			"front.jpg": encode(t, "jpeg", photo(600, 800)), "discovery.jpg": encode(t, "jpeg", photo(400, 300)),
+		}, []string{"front.xhtml", "a.xhtml"}, "front-jpg"},
+		{"a word inside a name is no cover", map[string]string{
+			"a.xhtml": chapter, "discovery.jpg": encode(t, "jpeg", photo(400, 300)),
+		}, []string{"a.xhtml"}, ""},
+		{"a back cover is no cover", map[string]string{
+			"a.xhtml": chapter, "discovery.jpg": encode(t, "jpeg", photo(400, 300)),
+			"back-cover.jpg": encode(t, "jpeg", photo(600, 800)),
+		}, []string{"a.xhtml"}, ""},
+		{"a name with cover as a word", map[string]string{
+			"a.xhtml": chapter, "discovery.jpg": encode(t, "jpeg", photo(400, 300)),
+			"img_cover.jpg": encode(t, "jpeg", photo(600, 800)),
+		}, []string{"a.xhtml"}, "img_cover-jpg"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// ARRANGE
+			b := fixture{files: tt.files, spine: tt.spine}.build(t)
+
+			// ACT
+			got, _ := run(t, b)
+
+			// ASSERT
+			cover := ""
+			for _, it := range got.Package.Manifest {
+				if slices.Contains(it.Properties, "cover-image") {
+					cover = it.ID
+				}
+			}
+			if cover != tt.want {
+				t.Errorf("cover %q, want %q", cover, tt.want)
+			}
+		})
+	}
+}

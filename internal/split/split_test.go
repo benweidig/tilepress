@@ -285,3 +285,37 @@ func TestASecondRunFindsNothingToSplit(t *testing.T) {
 		t.Errorf("spine %s, then %s", spine(once), spine(twice))
 	}
 }
+
+func TestAFragmentWithAColonFollowsItsPart(t *testing.T) {
+	// ARRANGE: footnote ids as kramdown writes them
+	b := `<h1>One</h1>` + paragraphs(1, 40) + `<h2>Two</h2>` + paragraphs(41, 20) + `<p id="fn:2">note</p>`
+	a := `<p><a href="b.xhtml#fn:2">x</a> <a href="http://example.org/b.xhtml#fn:2">y</a></p>`
+
+	// ACT
+	bk, _ := apply(t, a, b, `<p>c</p>`)
+
+	// ASSERT
+	if got := spine(bk); got != "a b b-tp2 c" {
+		t.Fatalf("spine %s", got)
+	}
+	if a := entry(t, bk, "OEBPS/text/a.xhtml"); !strings.Contains(a, `<a href="b-tp2.xhtml#fn:2">x</a> <a href="http://example.org/b.xhtml#fn:2">y</a>`) {
+		t.Errorf("a: %s", a)
+	}
+}
+
+func TestAPrefixedSVGPageIsNotEmpty(t *testing.T) {
+	// ARRANGE: a cover page written with an svg prefix
+	cover := `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 800">` +
+		`<svg:image width="600" height="800" xlink:href="../images/cover.jpg"/></svg:svg>`
+
+	// ACT
+	bk, findings := apply(t, cover, `<p>b</p>`, `<p>c</p>`)
+
+	// ASSERT
+	if got := spine(bk); got != "a b c" {
+		t.Errorf("spine %s, want the cover page kept", got)
+	}
+	if got := message(findings, CodeMerged); got != "" {
+		t.Errorf("finding %q", got)
+	}
+}
