@@ -4,6 +4,7 @@
 package imagestage
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"slices"
@@ -33,6 +34,7 @@ const (
 	CodeSVG          = "svg-replaced"
 	CodeSrcset       = "srcset-resolved"
 	CodeSidecarLimit = "sidecar-skipped"
+	CodeTooLarge     = "images-too-large"
 )
 
 // Thresholds for decorations.
@@ -117,17 +119,31 @@ func Apply(b book.Book, p profile.Profile) (book.Book, []finding.Finding, error)
 
 // keep handles a book whose images an optimizer processed before, as its optimizer manifest or the
 // tilepress marker shows. Decoding and dithering them again would lose quality, and their scaled
-// sizes would read as decorations. The images stay as they are. Those shown without a sidecar,
-// other than the cover, are reported.
+// sizes would read as decorations. The images stay as they are. Two kinds of content image are
+// reported. An image without a sidecar shows the fallback. An image larger than the image box
+// loses its sidecar too: CrossInk scales it down, and the sidecar no longer fits.
 func (s *stage) keep(opf book.Entry, refs map[string][]ref, done map[string]bool, cover string) (book.Book, []finding.Finding, error) {
-	without := 0
+	without, large := 0, 0
 	for _, it := range s.b.Package.Manifest {
-		if isImage(it.MediaType) && it.ID != cover && !done[it.Path] && slices.ContainsFunc(refs[it.Path], isImageRef) {
+		if !isImage(it.MediaType) || it.ID == cover || !slices.ContainsFunc(refs[it.Path], isImageRef) {
+			continue
+		}
+		if !done[it.Path] {
 			without++
+			continue
+		}
+		if e, ok := s.b.Entry(it.Path); ok {
+			if c, _, err := image.DecodeConfig(bytes.NewReader(e.Data)); err == nil && (c.Width > s.p.ImageBox.X || c.Height > s.p.ImageBox.Y) {
+				large++
+			}
 		}
 	}
 	if without > 0 {
 		s.report("", CodeSidecarLimit, fmt.Sprintf("%d images without sidecar; they show the fallback", without))
+	}
+	if large > 0 {
+		s.report("", CodeTooLarge, fmt.Sprintf("%d images larger than the image box %dx%d show the fallback. Optimize the original book.",
+			large, s.p.ImageBox.X, s.p.ImageBox.Y))
 	}
 	return s.finish(opf)
 }
@@ -227,7 +243,7 @@ func (s *stage) decode(it book.Item, box image.Point) (*image.Gray, error) {
 
 // convertContent handles one content image and returns how many of its uses were decorative.
 func (s *stage) convertContent(it book.Item, refs []ref) int {
-	g, err := s.decode(it, s.p.ImageBox)
+	g, err := s.decode(it, s.p.DecorationBox)
 	if err != nil {
 		s.report(it.Path, CodeUnreadable, err.Error())
 		return 0
@@ -251,6 +267,12 @@ func (s *stage) convertContent(it book.Item, refs []ref) int {
 	if !slices.ContainsFunc(refs, attached) {
 		s.remove(it)
 		return decorative
+	}
+	if it.MediaType == "image/svg+xml" && s.p.ImageBox != s.p.DecorationBox {
+		if g, err = s.decode(it, s.p.ImageBox); err != nil {
+			s.report(it.Path, CodeUnreadable, err.Error())
+			return decorative
+		}
 	}
 	res, err := images.ProcessGrey(g, s.p.ImageBox)
 	if err != nil {

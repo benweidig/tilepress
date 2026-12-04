@@ -1,7 +1,10 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -276,6 +279,9 @@ func TestUsageErrors(t *testing.T) {
 		{"no path", []string{"optimize"}, "at least one PATH"},
 		{"unknown command", []string{"shrink"}, "unknown command"},
 		{"unknown flag", []string{"optimize", "--fast", "x.epub"}, "unknown flag"},
+		{"zero width", []string{"optimize", "--max-width", "0", "x.epub"}, "--max-width needs a size from 1 to 480"},
+		{"wider than the screen", []string{"optimize", "--max-width", "481", "x.epub"}, "--max-width needs a size from 1 to 480"},
+		{"taller than the screen", []string{"optimize", "--max-height", "801", "x.epub"}, "--max-height needs a size from 1 to 800"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -297,5 +303,154 @@ func TestVersion(t *testing.T) {
 	// ASSERT
 	if code != exitOK || text != "tilepress "+version+"\n" {
 		t.Errorf("exit %d: %q", code, text)
+	}
+}
+
+// pictureBook writes an EPUB whose chapter shows one photo of the given size and returns its path.
+func pictureBook(t *testing.T, width, height int) string {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * 7 % 251) // noise, so the image is no decoration
+	}
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, img); err != nil {
+		t.Fatal(err)
+	}
+	opf := strings.Replace(epubtest.OPF, `<item id="img"`,
+		`<item id="photo" href="images/photo.png" media-type="image/png"/><item id="img"`, 1)
+	files := []epubtest.File{
+		{Name: "mimetype", Data: "application/epub+zip"},
+		{Name: "META-INF/container.xml", Data: epubtest.Container},
+		{Name: "OEBPS/content.opf", Data: opf},
+		{Name: "OEBPS/text/chapter 1.xhtml", Data: `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p><p><img src="../images/photo.png" alt="photo"/></p></body></html>`},
+		{Name: "OEBPS/images/photo.png", Data: photo.String()},
+	}
+	name := filepath.Join(t.TempDir(), "photo.epub")
+	if err := os.WriteFile(name, epubtest.Build(t, files), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// photoSize returns the size of the photo in an optimized book, whatever format it has now.
+func photoSize(t *testing.T, name string) image.Point {
+	t.Helper()
+	z, err := zip.OpenReader(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if !strings.HasPrefix(f.Name, "OEBPS/images/photo.") {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		c, _, err := image.DecodeConfig(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return image.Pt(c.Width, c.Height)
+	}
+	t.Fatal("photo missing from the output")
+	return image.Point{}
+}
+
+func TestImageBoxFlags(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want image.Point
+	}{
+		{"profile box", nil, image.Pt(458, 458)},
+		{"width", []string{"--max-width", "300"}, image.Pt(300, 300)},
+		{"height", []string{"--max-height", "200"}, image.Pt(200, 200)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// ARRANGE
+			src := pictureBook(t, 900, 900)
+			out := filepath.Join(t.TempDir(), "sd")
+
+			// ACT
+			code, text := cli(t, "", false, append([]string{"optimize", "-o", out, src}, tt.args...)...)
+
+			// ASSERT
+			if code != exitOK {
+				t.Fatalf("exit %d:\n%s", code, text)
+			}
+			if got := photoSize(t, filepath.Join(out, "photo.epub")); got != tt.want {
+				t.Errorf("photo is %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestImageBoxIsRecordedInTheMarker(t *testing.T) {
+	// ARRANGE
+	lib := library(t)
+	out := filepath.Join(t.TempDir(), "sd")
+	if code, text := cli(t, "", false, "optimize", "-o", out, "--max-width", "300", lib); code != exitOK {
+		t.Fatalf("setup run: exit %d:\n%s", code, text)
+	}
+
+	// ACT
+	same, sameText := cli(t, "", false, "optimize", "-o", out, "--max-width", "300", lib)
+	other, otherText := cli(t, "", false, "optimize", "-o", out, "--max-width", "400", "--force", lib)
+
+	// ASSERT
+	m, ok := marker.ReadFile(filepath.Join(out, "a.epub"))
+	if !ok {
+		t.Fatal("no marker")
+	}
+	if m.Settings["max-width"] != "400" || m.Settings["max-height"] != "" {
+		t.Errorf("settings %v, want max-width 400 only", m.Settings)
+	}
+	if same != exitOK || !strings.Contains(sameText, "0 written, 2 skipped") {
+		t.Errorf("same box: exit %d:\n%s", same, sameText)
+	}
+	if other != exitOK || !strings.Contains(otherText, "2 written, 0 skipped") {
+		t.Errorf("other box: exit %d:\n%s", other, otherText)
+	}
+}
+
+func TestTheDefaultBoxIsNotRecorded(t *testing.T) {
+	// ARRANGE
+	lib := library(t)
+	out := filepath.Join(t.TempDir(), "sd")
+	if code, text := cli(t, "", false, "optimize", "-o", out, lib); code != exitOK {
+		t.Fatalf("setup run: exit %d:\n%s", code, text)
+	}
+
+	// ACT: the default sizes, given explicitly
+	code, text := cli(t, "", false, "optimize", "-o", out, "--max-width", "458", "--max-height", "760", lib)
+
+	// ASSERT
+	if code != exitOK || strings.Count(text, "up to date") != 2 {
+		t.Errorf("exit %d, want both books up to date:\n%s", code, text)
+	}
+}
+
+func TestCheckUsesTheBoxOfTheMarker(t *testing.T) {
+	// ARRANGE: a tall photo, optimized to 800 px high, above the default box of 760
+	src := pictureBook(t, 300, 1000)
+	out := filepath.Join(t.TempDir(), "sd")
+	if code, text := cli(t, "", false, "optimize", "-o", out, "--max-height", "800", src); code != exitOK {
+		t.Fatalf("setup run: exit %d:\n%s", code, text)
+	}
+	if got := photoSize(t, filepath.Join(out, "photo.epub")); got.Y != 800 {
+		t.Fatalf("photo is %v, want 800 high", got)
+	}
+
+	// ACT
+	_, text := cli(t, "", false, "check", filepath.Join(out, "photo.epub"))
+
+	// ASSERT
+	if strings.Contains(text, "images-too-large") {
+		t.Errorf("the photo was measured against the default box:\n%s", text)
 	}
 }

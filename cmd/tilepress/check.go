@@ -10,7 +10,9 @@ import (
 	"tilepress/internal/finding"
 	"tilepress/internal/fonts"
 	"tilepress/internal/imagestage"
+	"tilepress/internal/marker"
 	"tilepress/internal/meta"
+	"tilepress/internal/profile"
 	"tilepress/internal/run"
 	"tilepress/internal/split"
 	"tilepress/internal/xhtml"
@@ -27,6 +29,7 @@ var open = map[string]bool{
 	imagestage.CodeUnreadable:   true,
 	imagestage.CodeNoCover:      true,
 	imagestage.CodeSidecarLimit: true,
+	imagestage.CodeTooLarge:     true,
 	meta.CodeMismatch:           true,
 	meta.CodeUnknown:            true,
 }
@@ -86,12 +89,15 @@ func check(paths []string, f checkFlags, e env) int {
 		fmt.Fprintln(e.stderr, "tilepress:", err)
 		return exitFailure
 	}
-	transform := transformer(meta.Options{})
 	report := []checkedBook{}
 	bad := 0
 	for _, j := range jobs {
 		cb := checkedBook{Book: j.Source, Findings: []checkFinding{}}
-		findings, err := run.Check(j.Source, transform)
+		p := profile.Default
+		if m, ok := marker.ReadFile(j.Source); ok {
+			p = boxProfile(m.Settings) // an optimized book is measured against its own box
+		}
+		findings, err := run.Check(j.Source, transformer(meta.Options{}, p))
 		if err != nil {
 			cb.Error = err.Error()
 		}

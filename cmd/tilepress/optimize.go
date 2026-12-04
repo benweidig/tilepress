@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -31,6 +32,8 @@ type optimizeFlags struct {
 	dryRun bool
 	report string
 	lang   string
+	// maxWidth and maxHeight override the profile's image box; 0 keeps it.
+	maxWidth, maxHeight int
 }
 
 func newOptimizeCmd(e env) *cobra.Command {
@@ -51,12 +54,24 @@ question decides whether all of them are replaced or skipped.`,
 		ValidArgsFunction: func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 			return []string{"epub"}, cobra.ShellCompDirectiveFilterFileExt
 		},
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.force && f.skip {
 				return usageError{"--force and --skip exclude each other"}
 			}
 			if _, ok := lang.Primary(f.lang); f.lang != "" && !ok {
 				return usageError{"--lang needs a language code such as en or de-AT"}
+			}
+			for _, s := range []struct {
+				name  string
+				value int
+				limit int
+			}{
+				{"max-width", f.maxWidth, profile.Default.Screen.X},
+				{"max-height", f.maxHeight, profile.Default.Screen.Y},
+			} {
+				if cmd.Flags().Changed(s.name) && (s.value < 1 || s.value > s.limit) {
+					return usageError{fmt.Sprintf("--%s needs a size from 1 to %d", s.name, s.limit)}
+				}
 			}
 			if code := optimize(args, f, e); code != exitOK {
 				return exitError{code}
@@ -71,6 +86,8 @@ question decides whether all of them are replaced or skipped.`,
 	flags.BoolVarP(&f.dryRun, "dry-run", "n", false, "print what would happen and write nothing")
 	flags.StringVar(&f.report, "report", "", "write every finding to `FILE`")
 	flags.StringVar(&f.lang, "lang", "", "set dc:language to `CODE` instead of detecting it")
+	flags.IntVar(&f.maxWidth, "max-width", 0, fmt.Sprintf("scale content images to at most `PX` wide (default %d)", profile.Default.ImageBox.X))
+	flags.IntVar(&f.maxHeight, "max-height", 0, fmt.Sprintf("scale content images to at most `PX` high (default %d)", profile.Default.ImageBox.Y))
 	_ = cmd.MarkFlagDirname("output") // the flag exists, so this cannot fail
 	return cmd
 }
@@ -87,10 +104,15 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	}
 
 	want := marker.Marker{Tool: marker.Tool, Version: version, Profile: profileName}
+	p := profile.Default.WithImageBox(f.maxWidth, f.maxHeight)
+	settings := boxSettings(p)
 	if f.lang != "" {
-		want.Settings = map[string]string{"lang": f.lang}
+		settings["lang"] = f.lang
 	}
-	transform := transformer(meta.Options{Lang: f.lang})
+	if len(settings) > 0 {
+		want.Settings = settings
+	}
+	transform := transformer(meta.Options{Lang: f.lang}, p)
 	failed := 0
 	var items []run.Item
 	for _, j := range jobs {
@@ -162,12 +184,32 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	return exitCode(failed)
 }
 
-// transformer returns the function that runs every stage built so far.
-func transformer(o meta.Options) run.Transform {
-	return func(b book.Book) (book.Book, []finding.Finding, error) { return transform(b, o) }
+// boxSettings returns the marker settings for the image box of p. A side equal to the default
+// is left out, so giving the default size changes nothing.
+func boxSettings(p profile.Profile) map[string]string {
+	s := map[string]string{}
+	if p.ImageBox.X != profile.Default.ImageBox.X {
+		s["max-width"] = strconv.Itoa(p.ImageBox.X)
+	}
+	if p.ImageBox.Y != profile.Default.ImageBox.Y {
+		s["max-height"] = strconv.Itoa(p.ImageBox.Y)
+	}
+	return s
 }
 
-func transform(b book.Book, o meta.Options) (book.Book, []finding.Finding, error) {
+// boxProfile returns the default profile with the image box a marker records.
+func boxProfile(settings map[string]string) profile.Profile {
+	w, _ := strconv.Atoi(settings["max-width"])
+	h, _ := strconv.Atoi(settings["max-height"])
+	return profile.Default.WithImageBox(w, h)
+}
+
+// transformer returns the function that runs every stage built so far.
+func transformer(o meta.Options, p profile.Profile) run.Transform {
+	return func(b book.Book) (book.Book, []finding.Finding, error) { return transform(b, o, p) }
+}
+
+func transform(b book.Book, o meta.Options, p profile.Profile) (book.Book, []finding.Finding, error) {
 	b, findings, err := meta.Apply(b, o)
 	if err != nil {
 		return b, findings, err
@@ -192,7 +234,7 @@ func transform(b book.Book, o meta.Options) (book.Book, []finding.Finding, error
 	if err != nil {
 		return b, findings, err
 	}
-	b, more, err = imagestage.Apply(b, profile.Default)
+	b, more, err = imagestage.Apply(b, p)
 	return b, append(findings, more...), err
 }
 

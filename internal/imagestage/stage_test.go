@@ -17,6 +17,7 @@ import (
 	"tilepress/internal/container"
 	"tilepress/internal/epubtest"
 	"tilepress/internal/finding"
+	"tilepress/internal/marker"
 	"tilepress/internal/profile"
 	"tilepress/internal/pxc"
 )
@@ -458,5 +459,80 @@ func TestASecondRunKeepsTheImages(t *testing.T) {
 	}
 	if c := codes(findings); c != "cover-missing" {
 		t.Errorf("findings %s", c)
+	}
+}
+
+func TestASecondRunWithASmallerBoxReportsTheImages(t *testing.T) {
+	// ARRANGE: a photo processed at the full box
+	b := fixture{files: map[string]string{
+		"a.xhtml":   fmt.Sprintf(page, `<p><img src="photo.jpg" alt="p"/></p>`),
+		"photo.jpg": encode(t, "jpeg", photo(900, 900)),
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"a.xhtml"}}.build(t)
+	once, _ := run(t, b)
+
+	// ACT
+	twice, findings, err := Apply(once, profile.Picco.WithImageBox(300, 0))
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := codes(findings); c != "images-too-large" {
+		t.Errorf("findings %s, want the photo reported as larger than the box", c)
+	}
+	before, _ := once.Entry("OEBPS/photo.jpg")
+	after, _ := twice.Entry("OEBPS/photo.jpg")
+	if !bytes.Equal(before.Data, after.Data) {
+		t.Error("the photo was processed again")
+	}
+}
+
+func TestAnImageWithoutSidecarIsNotAlsoReportedAsTooLarge(t *testing.T) {
+	// ARRANGE: a book optimized before, as the marker says, with a large image and no sidecar
+	b := fixture{files: map[string]string{
+		"a.xhtml":   fmt.Sprintf(page, `<p><img src="photo.jpg" alt="p"/></p>`),
+		"photo.jpg": encode(t, "jpeg", photo(900, 900)),
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"a.xhtml"}}.build(t)
+	b = b.WithEntry(book.Entry{Name: marker.Path, Data: []byte("{}")})
+
+	// ACT
+	_, findings := run(t, b)
+
+	// ASSERT
+	if c := codes(findings); c != "cover-declared sidecar-skipped" {
+		t.Errorf("findings %s, want the image counted once", c)
+	}
+}
+
+func TestASmallBoxKeepsSVGFigures(t *testing.T) {
+	// ARRANGE: an SVG diagram shown twice, each alone in a paragraph. At a box 100 px high it is
+	// as small as an ornament, but at the profile's own box it is a figure.
+	diagram := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="white"/>` +
+		`<path d="M20 280L200 20L380 280z" fill="none" stroke="black" stroke-width="8"/></svg>`
+	b := fixture{files: map[string]string{
+		"a.xhtml":   fmt.Sprintf(page, `<p><img src="d.svg" alt="d"/></p><p>Text.</p><p><img src="d.svg" alt="d"/></p>`),
+		"d.svg":     diagram,
+		"cover.jpg": encode(t, "jpeg", photo(600, 800)),
+	}, props: map[string]string{"cover.jpg": "cover-image"}, spine: []string{"a.xhtml"}}.build(t)
+
+	// ACT
+	out, findings, err := Apply(b, profile.Picco.WithImageBox(0, 100))
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := doc(t, out, "a.xhtml")
+	if strings.Contains(html, "<hr") || strings.Count(html, "<img") != 2 {
+		t.Errorf("the diagram was taken for an ornament (%s): %s", codes(findings), html)
+	}
+	for _, e := range out.Entries {
+		if strings.HasPrefix(e.Name, "OEBPS/d.") {
+			if c, _, err := image.DecodeConfig(bytes.NewReader(e.Data)); err != nil || c.Height > 100 {
+				t.Errorf("%s: %dx%d, %v; want at most 100 high", e.Name, c.Width, c.Height, err)
+			}
+		}
 	}
 }
