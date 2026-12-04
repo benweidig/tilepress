@@ -164,7 +164,7 @@ func TestText(t *testing.T) {
 		{"ornament beside an image stays a block", `<p>❦<img src="a.png" alt=""/></p>`, `<p><img src="a.png" alt=""/></p>`, ""},
 		{"symbol is reported, not removed", `<p>★ ★ ⇨</p>`, `<p>★ ★ ⇨</p>`,
 			"3 characters the reader fonts cannot draw: U+2605 ★ (2), U+21E8 ⇨ (1)"},
-		{"spaces and Greek drawn without glyphs", "<p>a b ω​</p>", "<p>a b ω​</p>", ""},
+		{"spaces and Greek drawn without glyphs", "<p>a\u2009b\u00a0ω\u200b</p>", "<p>a\u2009b\u00a0ω\u200b</p>", ""},
 		{"non-breaking hyphen becomes a hyphen", "<p>e\u2011mail</p>", "<p>e\u2010mail</p>", ""},
 		{"circled numbers", `<p>popped ① captured ⑳ ❿ ➀ ➓ ⓪</p>`, `<p>popped (1) captured (20) (10) (1) (10) (0)</p>`, ""},
 		{"arrows", `<p>a → b ← c ↔ d ⇒ e ⇐ f ⇔ g ⟶ h ↦ i</p>`, `<p>a -&gt; b &lt;- c &lt;-&gt; d =&gt; e &lt;= f &lt;=&gt; g -&gt; h |-&gt; i</p>`, ""},

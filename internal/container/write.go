@@ -43,16 +43,16 @@ func writeEntry(zw *zip.Writer, e book.Entry) error {
 		// CreateRaw writes the sizes into the local header, so no data descriptor follows, and it
 		// adds no extra field. OCF requires both for the mimetype entry. CreateRaw ignores
 		// Modified, so the MS-DOS fields carry the timestamp.
-		date, clock := msDosTime(e.Modified)
-		fw, err := zw.CreateRaw(&zip.FileHeader{
+		h := &zip.FileHeader{
 			Name:               e.Name,
 			Method:             zip.Store,
-			ModifiedDate:       date,
-			ModifiedTime:       clock,
 			CRC32:              crc32.ChecksumIEEE(e.Data),
 			CompressedSize64:   uint64(len(e.Data)),
 			UncompressedSize64: uint64(len(e.Data)),
-		})
+		}
+		//lint:ignore SA1019 CreateRaw ignores Modified, so only the deprecated fields carry the time
+		h.ModifiedDate, h.ModifiedTime = msDosTime(e.Modified)
+		fw, err := zw.CreateRaw(h)
 		if err != nil {
 			return err
 		}
