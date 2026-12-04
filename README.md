@@ -13,17 +13,47 @@ The device settings decide the typography, not the publisher.
 
 ## Requirements
 
-- Go 1.27 or later, to build it
+- Go 1.27 or later, only to build it from source
 - A BOOX Picco running [CrossInk](https://crossink.dev)
 - EPUB 2/3 or KEPUB books without DRM
 
 ## Installation
 
+### macOS (Homebrew)
+
 ```sh
-go build -o tilepress ./cmd/tilepress
+brew install benweidig/tap/tilepress
 ```
 
-Put the binary anywhere on your `PATH`.
+### Debian and Ubuntu
+
+Download the `.deb` for your architecture from the [releases](https://github.com/benweidig/tilepress/releases), then:
+
+```sh
+sudo apt install ./tilepress-0.1.0_linux_amd64.deb
+```
+
+### Arch Linux
+
+tilepress is not on the AUR.
+Each release carries a `PKGBUILD` that installs its binary:
+
+```sh
+tmp="$(mktemp -d)" && cd "$tmp"
+curl -fsSL https://github.com/benweidig/tilepress/releases/latest/download/PKGBUILD -O
+makepkg -si
+```
+
+### Pre-built binaries
+
+The [releases](https://github.com/benweidig/tilepress/releases) hold archives for macOS and Linux, on amd64 and arm64, with a `SHA256SUMS` file.
+Unpack one and put `tilepress` anywhere on your `PATH`.
+
+### From source
+
+```sh
+go install github.com/benweidig/tilepress/cmd/tilepress@latest
+```
 
 ## Usage
 
@@ -124,6 +154,12 @@ The firmware limits behind these steps are in [docs/crossink-firmware.md](docs/c
 go build ./...
 go test ./...
 ```
+
+The [justfile](justfile) holds the usual tasks: `just build`, `just verify` runs every check CI runs, and `just` lists the rest.
+
+A release is `just release 0.2.0` on a clean `main` that is pushed.
+It checks and tags, and pushes the tag after asking.
+The release workflow then builds the archives, Debian packages, Homebrew formula and `PKGBUILD`, and publishes them.
 
 `tools/` holds checks that need more than Go:
 

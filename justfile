@@ -3,7 +3,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 repo := "github.com/benweidig/tilepress"
-description := "EPUB optimizer for the CrossInk firmware on a BOOX Tiles"
+description := "EPUB optimizer for the CrossInk firmware on a BOOX Picco"
 # Name and email for the Debian package and the PKGBUILD
 maintainer := "Ben Weidig <ben+tilepress@netzgut.net>"
 # Releases are made from this branch
