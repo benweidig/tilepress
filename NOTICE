@@ -1,0 +1,11 @@
+tilepress
+Copyright 2026 Ben Weidig
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+internal/fonts/mono/DejaVuSansMono.ttf is DejaVu Sans Mono from the DejaVu fonts project
+(https://dejavu-fonts.github.io/). It is distributed under its own license, see
+internal/fonts/mono/LICENSE.
+
+BOOX is a trademark of Onyx International. This project is not affiliated with or endorsed by
+Onyx International or the CrossInk project.
