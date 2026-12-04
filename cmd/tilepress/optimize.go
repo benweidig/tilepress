@@ -1,0 +1,195 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"tilepress/internal/book"
+	"tilepress/internal/marker"
+	"tilepress/internal/run"
+)
+
+const profileName = "picco"
+
+type optimizeFlags struct {
+	outDir string
+	force  bool
+	skip   bool
+	dryRun bool
+}
+
+func newOptimizeCmd(e env) *cobra.Command {
+	var f optimizeFlags
+	cmd := &cobra.Command{
+		Use:   "optimize [flags] PATH...",
+		Short: "Write an optimized copy of every EPUB in PATH",
+		Long: `Write an optimized copy of every EPUB named by PATH. A folder is walked recursively.
+
+Without -o, each book is replaced in place. Existing files are listed first, and one
+question decides whether all of them are replaced or skipped.`,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return usageError{"optimize needs at least one PATH"}
+			}
+			return nil
+		},
+		ValidArgsFunction: func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return []string{"epub"}, cobra.ShellCompDirectiveFilterFileExt
+		},
+		RunE: func(_ *cobra.Command, args []string) error {
+			if f.force && f.skip {
+				return usageError{"--force and --skip exclude each other"}
+			}
+			if code := optimize(args, f, e); code != exitOK {
+				return exitError{code}
+			}
+			return nil
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringVarP(&f.outDir, "output", "o", "", "write results into `DIR`; a folder keeps its structure below DIR")
+	flags.BoolVarP(&f.force, "force", "f", false, "replace existing files and redo books that are up to date")
+	flags.BoolVarP(&f.skip, "skip", "s", false, "skip existing files without asking")
+	flags.BoolVarP(&f.dryRun, "dry-run", "n", false, "print what would happen and write nothing")
+	_ = cmd.MarkFlagDirname("output") // the flag exists, so this cannot fail
+	return cmd
+}
+
+func optimize(paths []string, f optimizeFlags, e env) int {
+	jobs, err := run.Discover(paths, f.outDir)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "tilepress:", err)
+		return exitFailure
+	}
+	if len(jobs) == 0 {
+		fmt.Fprintln(e.stdout, "No EPUB files found.")
+		return exitOK
+	}
+
+	want := marker.Marker{Tool: marker.Tool, Version: version, Profile: profileName}
+	failed := 0
+	var items []run.Item
+	for _, j := range jobs {
+		status, err := run.Assess(j, want)
+		if err != nil {
+			fmt.Fprintf(e.stdout, "%s  failed: %v\n", j.Source, err)
+			failed++
+			continue
+		}
+		items = append(items, run.Item{Job: j, Status: status})
+	}
+
+	policy := run.Ask
+	switch {
+	case f.force:
+		policy = run.Force
+	case f.skip:
+		policy = run.SkipAll
+	}
+	items = run.Decide(items, policy, e.interactive)
+
+	if f.dryRun {
+		for _, it := range items {
+			fmt.Fprintf(e.stdout, "%s  %s\n", it.Job.Source, dryRunText(it.Action))
+		}
+		return exitCode(failed)
+	}
+
+	pending := run.Filter(items, func(it run.Item) bool { return it.Action == run.Pending })
+	if len(pending) > 0 {
+		upToDate := run.Filter(items, func(it run.Item) bool { return it.Action == run.SkipUpToDate })
+		answer := askConflicts(e.stdin, e.stdout, pending, len(upToDate))
+		var ok bool
+		if items, ok = run.Resolve(items, answer); !ok {
+			fmt.Fprintln(e.stdout, "Aborted. Nothing was written.")
+			return exitFailure
+		}
+	}
+
+	written, skipped := 0, 0
+	for _, it := range items {
+		res := run.Execute(it, want, identity)
+		switch {
+		case res.Err != nil:
+			failed++
+			fmt.Fprintf(e.stdout, "%s  failed: %v\n", it.Job.Source, res.Err)
+		case it.Action.Writes():
+			written++
+			fmt.Fprintf(e.stdout, "%s  optimized  %s -> %s\n", it.Job.Source, size(res.Before), size(res.After))
+		case it.Action == run.SkipUpToDate:
+			skipped++
+			fmt.Fprintf(e.stdout, "%s  up to date\n", it.Job.Source)
+		default:
+			skipped++
+			fmt.Fprintf(e.stdout, "%s  skipped: exists\n", it.Job.Source)
+		}
+	}
+	fmt.Fprintf(e.stdout, "%d written, %d skipped, %d failed\n", written, skipped, failed)
+	return exitCode(failed)
+}
+
+// identity is the transformation of step 1: the book is only rewritten.
+func identity(b book.Book) (book.Book, error) { return b, nil }
+
+func askConflicts(stdin io.Reader, stdout io.Writer, pending []run.Item, upToDate int) run.Answer {
+	if pending[0].Job.InPlace() {
+		fmt.Fprintf(stdout, "%d books will be overwritten in place:\n", len(pending))
+	} else {
+		fmt.Fprintf(stdout, "%d output files already exist:\n", len(pending))
+	}
+	for _, it := range pending {
+		fmt.Fprintf(stdout, "  %s\n", it.Job.Target)
+	}
+	if upToDate > 0 {
+		fmt.Fprintf(stdout, "%d are already optimized (skipped unless --force)\n", upToDate)
+	}
+	in := bufio.NewScanner(stdin)
+	for {
+		fmt.Fprintf(stdout, "Replace %d / skip / abort? [r/s/A] ", len(pending))
+		if !in.Scan() {
+			fmt.Fprintln(stdout)
+			return run.AnswerAbort
+		}
+		switch strings.ToLower(strings.TrimSpace(in.Text())) {
+		case "r", "replace":
+			return run.AnswerReplace
+		case "s", "skip":
+			return run.AnswerSkip
+		case "", "a", "abort":
+			return run.AnswerAbort
+		}
+	}
+}
+
+func dryRunText(a run.Action) string {
+	switch a {
+	case run.Write:
+		return "would write"
+	case run.Replace:
+		return "would replace"
+	case run.Pending:
+		return "exists: would ask"
+	case run.SkipUpToDate:
+		return "up to date"
+	default:
+		return "exists: would skip"
+	}
+}
+
+func size(n int64) string {
+	if n >= 1<<20 {
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	}
+	return fmt.Sprintf("%d KB", (n+512)/1024)
+}
+
+func exitCode(failed int) int {
+	if failed > 0 {
+		return exitFailure
+	}
+	return exitOK
+}
