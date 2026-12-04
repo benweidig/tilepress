@@ -11,6 +11,7 @@ import (
 	"tilepress/internal/bake"
 	"tilepress/internal/book"
 	"tilepress/internal/finding"
+	"tilepress/internal/fonts"
 	"tilepress/internal/imagestage"
 	"tilepress/internal/marker"
 	"tilepress/internal/profile"
@@ -156,6 +157,11 @@ func transform(b book.Book) (book.Book, []finding.Finding, error) {
 		return b, findings, err
 	}
 	b, more, err := bake.Apply(b)
+	findings = append(findings, more...)
+	if err != nil {
+		return b, findings, err
+	}
+	b, more, err = fonts.Apply(b)
 	findings = append(findings, more...)
 	if err != nil {
 		return b, findings, err
