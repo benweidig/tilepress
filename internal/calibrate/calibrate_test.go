@@ -6,8 +6,8 @@ import (
 	"image/jpeg"
 	"testing"
 
-	"tilepress/internal/container"
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 func TestBuild(t *testing.T) {

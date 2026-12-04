@@ -9,7 +9,7 @@ import (
 	"io"
 	"strings"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 // MimetypePath is the entry that must come first, uncompressed.

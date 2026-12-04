@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 func golden(t *testing.T, name string) []byte {

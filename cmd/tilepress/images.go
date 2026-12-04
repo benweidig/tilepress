@@ -11,12 +11,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"tilepress/internal/container"
-	"tilepress/internal/images"
-	"tilepress/internal/profile"
-	"tilepress/internal/pxc"
-	"tilepress/internal/run"
-	"tilepress/internal/testbook"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/images"
+	"github.com/benweidig/tilepress/internal/profile"
+	"github.com/benweidig/tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/run"
+	"github.com/benweidig/tilepress/internal/testbook"
 )
 
 // newImagesCmd shows what the image pipeline makes of real books, for tuning by eye.

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 // ErrDRM reports a book whose content is encrypted.

@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"tilepress/internal/fonts"
+	"github.com/benweidig/tilepress/internal/fonts"
 )
 
 func main() {

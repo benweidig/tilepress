@@ -14,13 +14,13 @@ import (
 
 	"golang.org/x/net/html"
 
-	"tilepress/internal/book"
-	"tilepress/internal/finding"
-	"tilepress/internal/images"
-	"tilepress/internal/marker"
-	"tilepress/internal/profile"
-	"tilepress/internal/pxc"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/images"
+	"github.com/benweidig/tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/profile"
+	"github.com/benweidig/tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // Finding codes of this stage.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"tilepress/internal/book"
-	"tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/epubtest"
 )
 
 func TestRoundTripKeepsEveryFile(t *testing.T) {

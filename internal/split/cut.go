@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // Sizes of the SPEC, in bytes of serialized XHTML.

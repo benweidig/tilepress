@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"tilepress/internal/book"
-	"tilepress/internal/container"
-	"tilepress/internal/epubtest"
-	"tilepress/internal/finding"
-	"tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/marker"
 )
 
 var current = marker.Marker{Tool: marker.Tool, Version: "1", Profile: "picco"}

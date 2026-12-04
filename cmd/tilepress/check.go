@@ -7,15 +7,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"tilepress/internal/finding"
-	"tilepress/internal/fonts"
-	"tilepress/internal/imagestage"
-	"tilepress/internal/marker"
-	"tilepress/internal/meta"
-	"tilepress/internal/profile"
-	"tilepress/internal/run"
-	"tilepress/internal/split"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/fonts"
+	"github.com/benweidig/tilepress/internal/imagestage"
+	"github.com/benweidig/tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/meta"
+	"github.com/benweidig/tilepress/internal/profile"
+	"github.com/benweidig/tilepress/internal/run"
+	"github.com/benweidig/tilepress/internal/split"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // open are the codes of findings that optimize reports but cannot fix. Every other finding names

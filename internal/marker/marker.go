@@ -10,7 +10,7 @@ import (
 	"io"
 	"maps"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 // Path is the container entry that holds the marker.

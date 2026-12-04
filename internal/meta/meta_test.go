@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"tilepress/internal/book"
-	"tilepress/internal/container"
-	"tilepress/internal/epubtest"
-	"tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/finding"
 )
 
 const english = `It was a cold morning when she left the house and walked down to the harbour. The boats were still

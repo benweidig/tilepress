@@ -1,4 +1,4 @@
-module tilepress
+module github.com/benweidig/tilepress
 
 go 1.27.4
 

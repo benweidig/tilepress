@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"tilepress/internal/book"
-	"tilepress/internal/finding"
-	"tilepress/internal/lang"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/lang"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // Codes of the findings of this stage.

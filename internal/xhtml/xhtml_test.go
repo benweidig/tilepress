@@ -11,8 +11,8 @@ import (
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/unicode"
 
-	"tilepress/internal/container"
-	"tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/epubtest"
 )
 
 const head = `<?xml version="1.0" encoding="UTF-8"?>

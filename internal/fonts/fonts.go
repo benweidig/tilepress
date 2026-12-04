@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/net/html"
 
-	"tilepress/internal/book"
-	"tilepress/internal/finding"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // Finding codes of this stage.

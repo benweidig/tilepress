@@ -7,10 +7,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"tilepress/internal/book"
-	"tilepress/internal/container"
-	"tilepress/internal/finding"
-	"tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/marker"
 )
 
 // Assess returns what exists at the job's target.

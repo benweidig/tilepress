@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"tilepress/internal/epubtest"
-	"tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/marker"
 )
 
 // cli runs tilepress with the given stdin and returns exit code and stdout.

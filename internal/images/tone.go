@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 // levels are the grey values of CrossInk's four pixel levels.

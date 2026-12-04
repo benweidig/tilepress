@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"tilepress/internal/calibrate"
-	"tilepress/internal/container"
-	"tilepress/internal/run"
+	"github.com/benweidig/tilepress/internal/calibrate"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/run"
 )
 
 func newCalibrateCmd(e env) *cobra.Command {

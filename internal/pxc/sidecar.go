@@ -8,7 +8,7 @@ import (
 	"hash/fnv"
 	"strings"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 // Container paths read by the firmware.

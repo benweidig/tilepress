@@ -18,9 +18,9 @@ import (
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
 
-	"tilepress/internal/book"
-	"tilepress/internal/pxc"
-	"tilepress/internal/testbook"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/testbook"
 )
 
 // Size is one image size to test.

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/epubtest"
 )
 
 // coverBook writes an EPUB whose only image is a real JPEG cover and returns its path.

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"tilepress/internal/book"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // resolveSrcsets points every img with a srcset at its largest candidate and removes srcset and

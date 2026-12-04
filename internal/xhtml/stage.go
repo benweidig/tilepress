@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"tilepress/internal/book"
-	"tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/finding"
 )
 
 // Finding codes of this stage.

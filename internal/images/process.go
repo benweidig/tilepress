@@ -6,7 +6,7 @@ import (
 	"image/jpeg"
 	"image/png"
 
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 const (

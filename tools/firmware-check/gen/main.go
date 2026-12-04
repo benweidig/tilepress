@@ -11,7 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 func main() {

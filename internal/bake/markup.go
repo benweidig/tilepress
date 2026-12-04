@@ -7,8 +7,8 @@ import (
 
 	"golang.org/x/net/html"
 
-	"tilepress/internal/css"
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/css"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // markup is the formatting that tags around a text already give it in CrossInk.

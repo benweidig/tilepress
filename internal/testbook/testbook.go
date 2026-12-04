@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"tilepress/internal/book"
-	"tilepress/internal/container"
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 // Spec describes a test book.

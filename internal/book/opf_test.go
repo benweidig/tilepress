@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/epubtest"
 )
 
 func TestParseContainer(t *testing.T) {

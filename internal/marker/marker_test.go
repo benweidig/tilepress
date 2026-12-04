@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/epubtest"
 )
 
 func TestSameRun(t *testing.T) {

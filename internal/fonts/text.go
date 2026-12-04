@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"tilepress/internal/xhtml"
+	"github.com/benweidig/tilepress/internal/xhtml"
 )
 
 // monoElements are the elements the monospace font is assigned to.

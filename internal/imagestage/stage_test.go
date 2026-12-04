@@ -13,13 +13,13 @@ import (
 	"strings"
 	"testing"
 
-	"tilepress/internal/book"
-	"tilepress/internal/container"
-	"tilepress/internal/epubtest"
-	"tilepress/internal/finding"
-	"tilepress/internal/marker"
-	"tilepress/internal/profile"
-	"tilepress/internal/pxc"
+	"github.com/benweidig/tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/container"
+	"github.com/benweidig/tilepress/internal/epubtest"
+	"github.com/benweidig/tilepress/internal/finding"
+	"github.com/benweidig/tilepress/internal/marker"
+	"github.com/benweidig/tilepress/internal/profile"
+	"github.com/benweidig/tilepress/internal/pxc"
 )
 
 const page = `<?xml version="1.0" encoding="UTF-8"?>

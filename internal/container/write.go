@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"tilepress/internal/book"
+	"github.com/benweidig/tilepress/internal/book"
 )
 
 // Write writes b as an EPUB container.
