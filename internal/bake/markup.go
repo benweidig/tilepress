@@ -46,6 +46,9 @@ func (d *doc) inline(n *html.Node, have markup) {
 		}
 		return
 	}
+	if slices.Contains(codeTags, n.Data) && st.FontFamily != "" && !css.Monospace(st.FontFamily) {
+		unwrapLater(n) // a publisher's display font, not code
+	}
 	var need []feature
 	for _, f := range features {
 		if slices.Contains(f.tags, n.Data) {
@@ -72,7 +75,7 @@ func (d *doc) inline(n *html.Node, have markup) {
 	for _, f := range need {
 		*f.has(&inner) = true
 	}
-	if !isBlock(st) {
+	if !d.blockLike(n, st) {
 		wrap(children(n), need)
 		for _, c := range children(n) {
 			d.inline(c, inner)
@@ -95,7 +98,7 @@ func (d *doc) inline(n *html.Node, have markup) {
 		run = nil
 	}
 	for _, c := range children(n) {
-		if cs, ok := d.style(c); ok && isBlock(cs) {
+		if cs, ok := d.style(c); ok && d.blockLike(c, cs) {
 			flush()
 			d.inline(c, have)
 			continue
@@ -103,6 +106,14 @@ func (d *doc) inline(n *html.Node, have markup) {
 		run = append(run, c)
 	}
 	flush()
+}
+
+// codeTags are the elements CrossInk and the fonts stage set in a monospace font.
+var codeTags = []string{"code", "kbd", "samp"}
+
+// blockLike reports a block, or an inline block that holds blocks. Neither can sit inside b or i.
+func (d *doc) blockLike(n *html.Node, st css.Style) bool {
+	return isBlock(st) || containsBlock(d, n)
 }
 
 // unwrapLater marks a formatting tag whose formatting the CSS removed. strip unwraps it.
@@ -212,7 +223,13 @@ func (d *doc) blocks() []candidate {
 			n.Data = "div"
 		case quotable(n.Data) && st.Indent() >= quoteIndent && st.Align != "center" && st.Align != "right" &&
 			!containsImage(n) && !insideQuote(n) && hasText([]*html.Node{n}) && d.passage(n, bodyText):
+			if !containsBlock(d, n) {
+				wrapChildren(n, "div") // EPUB 2 allows no text directly in a blockquote
+			}
 			n.Data = "blockquote"
+		case st.Display == "block" && inlineElements[n.Data] && phrasingOnly(n.Parent):
+			// A div is not allowed here. Line breaks give the same lines.
+			d.breakAround(n)
 		case st.Display == "block" && inlineElements[n.Data]:
 			if n.Data == "a" {
 				div := &html.Node{Type: html.ElementNode, Data: "div"}
@@ -232,6 +249,52 @@ func (d *doc) blocks() []candidate {
 		}
 	}
 	return cands
+}
+
+// phrasingOnly reports an element whose content may only be text and inline elements.
+func phrasingOnly(n *html.Node) bool {
+	switch n.Data {
+	case "p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "dt", "caption", "label", "legend", "summary":
+		return true
+	}
+	return inlineElements[n.Data] || n.Data == "sup" || n.Data == "sub"
+}
+
+// breakAround puts a line break before n when content precedes it, and after n when content
+// other than another such line follows it.
+func (d *doc) breakAround(n *html.Node) {
+	if contentSibling(n, func(c *html.Node) *html.Node { return c.PrevSibling }) != nil {
+		n.Parent.InsertBefore(&html.Node{Type: html.ElementNode, Data: "br"}, n)
+	}
+	next := contentSibling(n, func(c *html.Node) *html.Node { return c.NextSibling })
+	if next == nil {
+		return
+	}
+	if st, ok := d.style(next); ok && st.Display == "block" && inlineElements[next.Data] {
+		return // the next line breaks before itself
+	}
+	n.Parent.InsertBefore(&html.Node{Type: html.ElementNode, Data: "br"}, n.NextSibling)
+}
+
+// contentSibling returns the nearest sibling in the direction of step that is an element or
+// text other than white space.
+func contentSibling(n *html.Node, step func(*html.Node) *html.Node) *html.Node {
+	for c := step(n); c != nil; c = step(c) {
+		if c.Type == html.ElementNode || c.Type == html.TextNode && strings.TrimSpace(c.Data) != "" {
+			return c
+		}
+	}
+	return nil
+}
+
+// wrapChildren moves the children of n into a new element called name.
+func wrapChildren(n *html.Node, name string) {
+	w := &html.Node{Type: html.ElementNode, Data: name}
+	for c := n.FirstChild; c != nil; c = n.FirstChild {
+		n.RemoveChild(c)
+		w.AppendChild(c)
+	}
+	n.AppendChild(w)
 }
 
 // quotable elements become a blockquote when indented. Lists, tables and figures are indented
@@ -366,7 +429,8 @@ func (d *doc) strip(classes map[*html.Node][]string) {
 	}
 	for _, n := range xhtml.Elements(d.d.Root) {
 		_, marked := xhtml.Attr(n, "data-tp-unwrap")
-		if n.Parent != nil && (marked || n.Data == "span" && len(n.Attr) == 0) {
+		label := d.isNav && n.Parent != nil && n.Parent.Data == "li" // a nav entry without a link
+		if n.Parent != nil && (marked || n.Data == "span" && len(n.Attr) == 0 && !label) {
 			unwrap(n)
 		}
 	}

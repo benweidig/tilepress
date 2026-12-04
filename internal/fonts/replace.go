@@ -25,7 +25,8 @@ var kinds = []string{kindArrow, kindNumber, kindHyphen, kindEmoji}
 // arrows maps arrows to the ASCII arrows programmers and mathematicians write.
 var arrows = map[rune]string{
 	0x2192: "->", 0x27F6: "->", 0x2794: "->", 0x279C: "->", 0x279D: "->", 0x279E: "->", 0x2799: "->",
-	0x2190: "<-", 0x27F5: "<-",
+	0x2190: "<-", 0x27F5: "<-", 0x21A9: "<-", // ↩ marks the link back from an endnote
+	0x21AA: "->",
 	0x2194: "<->", 0x27F7: "<->",
 	0x21D2: "=>", 0x27F9: "=>",
 	0x21D0: "<=", 0x27F8: "<=",

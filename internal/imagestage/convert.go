@@ -314,6 +314,34 @@ func (s *stage) convertCover(it book.Item, refs []ref) {
 	s.replace(it, data, "image/jpeg", refs)
 }
 
+// dropStaleSVGProperties removes the svg property from documents that no longer hold SVG or
+// point at an SVG file, for example after their SVG images became PNG.
+func (s *stage) dropStaleSVGProperties() {
+	svgFiles := map[string]bool{}
+	for _, it := range s.b.Package.Manifest {
+		if it.MediaType == "image/svg+xml" && !s.removed[it.Path] && !s.edit.Items[it.ID].Remove && s.edit.Items[it.ID].MediaType == "" {
+			svgFiles[it.Path] = true
+		}
+	}
+	for _, d := range s.order {
+		uses := false
+		for _, n := range xhtml.Elements(s.docs[d].Root) {
+			if n.Namespace == "svg" {
+				uses = true
+				break
+			}
+			for _, key := range []string{"src", "href", "xlink:href", "data"} {
+				if v, ok := xhtml.Attr(n, key); ok && svgFiles[book.ResolveHref(d, v)] {
+					uses = true
+				}
+			}
+		}
+		if !uses {
+			s.dropSVGProperty(d)
+		}
+	}
+}
+
 // stripImageSizes removes what would lay an image out at another size than its own.
 func (s *stage) stripImageSizes() {
 	for _, d := range s.order {
@@ -328,6 +356,7 @@ func (s *stage) stripImageSizes() {
 }
 
 func (s *stage) finish(opf book.Entry) (book.Book, []finding.Finding, error) {
+	s.dropStaleSVGProperties()
 	b := s.b
 	for _, d := range s.order {
 		e, _ := b.Entry(d)

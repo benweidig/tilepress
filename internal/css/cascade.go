@@ -30,6 +30,23 @@ type Style struct {
 	MarginTop, MarginLeft, PaddingLeft, MarginRight, PaddingRight, Width float64
 	// TextIndent is the indent of the first line in root em. It is inherited.
 	TextIndent float64
+	// FontFamily is the font-family declared on the element itself, or "". It is not inherited
+	// here, because the user agent gives code, kbd and samp a monospace family of their own.
+	FontFamily string
+}
+
+// monoHints are parts of the names of monospace font families.
+var monoHints = []string{"mono", "courier", "consol", "menlo", "monaco", "code", "typewriter", "fixed", "lucida console"}
+
+// Monospace reports whether a font-family value names a monospace family.
+func Monospace(family string) bool {
+	f := strings.ToLower(family)
+	for _, h := range monoHints {
+		if strings.Contains(f, h) {
+			return true
+		}
+	}
+	return false
 }
 
 // Indent is where the first line of the element starts, relative to its container.
@@ -162,10 +179,12 @@ func expand(prop, val string) map[string]string {
 	return map[string]string{prop: v}
 }
 
-// expandFont reads font-style, font-weight, font-variant and font-size from the font shorthand.
+// expandFont reads font-style, font-weight, font-variant, font-size and font-family from the font
+// shorthand.
 func expandFont(v string) map[string]string {
 	out := map[string]string{"font-style": "normal", "font-weight": "normal", "font-variant": "normal"}
-	for _, f := range strings.Fields(v) {
+	fields := strings.Fields(v)
+	for i, f := range fields {
 		switch {
 		case f == "italic" || f == "oblique":
 			out["font-style"] = f
@@ -175,7 +194,10 @@ func expandFont(v string) map[string]string {
 			out["font-variant"] = f
 		case f != "normal" && (f[0] >= '0' && f[0] <= '9' || f[0] == '.' || sizeKeywords[strings.SplitN(f, "/", 2)[0]] > 0):
 			out["font-size"] = strings.SplitN(f, "/", 2)[0]
-			return out // the family follows the size
+			if family := strings.Join(fields[i+1:], " "); family != "" {
+				out["font-family"] = family // the family follows the size
+			}
+			return out
 		}
 	}
 	return out
@@ -201,6 +223,9 @@ func resolve(sp map[string]string, parent Style) Style {
 	}
 	if v, ok := sp["font-size"]; ok {
 		s.FontSize = fontSize(v, parent.FontSize)
+	}
+	if v, ok := sp["font-family"]; ok && v != "inherit" && v != "initial" && v != "unset" {
+		s.FontFamily = v
 	}
 	if v, ok := sp["font-style"]; ok && v != "inherit" {
 		s.Italic = v == "italic" || strings.HasPrefix(v, "oblique")
@@ -339,6 +364,8 @@ menu, ol, ul, p, pre, section, article, aside, dl, dt, dd, fieldset, legend, h1,
 hgroup, details, summary, caption, listing, xmp, plaintext { display: block }
 li { display: list-item }
 table { display: table } tr { display: table-row } td, th { display: table-cell }
+thead { display: table-header-group } tbody { display: table-row-group } tfoot { display: table-footer-group }
+colgroup { display: table-column-group } col { display: table-column }
 head, script, style, title, meta, link, template { display: none }
 [hidden] { display: none }
 h1 { font-size: 2em; font-weight: bold }

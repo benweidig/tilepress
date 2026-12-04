@@ -31,6 +31,7 @@ const (
 	CodeCover        = "cover-declared"
 	CodeNoCover      = "cover-missing"
 	CodeSVG          = "svg-replaced"
+	CodeSrcset       = "srcset-resolved"
 	CodeSidecarLimit = "sidecar-skipped"
 )
 
@@ -80,13 +81,14 @@ func Apply(b book.Book, p profile.Profile) (book.Book, []finding.Finding, error)
 		s.replaceInlineSVG(d)
 	}
 	cover := s.cover(opf.Data)
-	refs := s.references()
 	if done, ok := pxc.Hrefs(b); ok {
-		return s.keep(opf, refs, done, cover)
+		return s.keep(opf, s.references(), done, cover)
 	}
 	if _, ok := b.Entry(marker.Path); ok {
-		return s.keep(opf, refs, nil, cover) // optimized before, without a sidecar
+		return s.keep(opf, s.references(), nil, cover) // optimized before, without a sidecar
 	}
+	s.resolveSrcsets(cover)
+	refs := s.references()
 	s.reportUnsupported(refs, cover)
 	decorative, unused := 0, 0
 	for _, it := range b.Package.Manifest {

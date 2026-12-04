@@ -75,9 +75,14 @@ func TestBake(t *testing.T) {
 		{"pre element", ``, `<pre>a  b</pre>`, `<div class="pre">a  b</div>`},
 		{"list without bullets", `ul.toc { list-style: none }`, `<ul class="toc"><li>a</li></ul>`, `<ul class="nolist"><li>a</li></ul>`},
 		{"hidden", `.mobi { display: none } .gone { visibility: hidden }`, `<p>a<span class="mobi">b</span></p><p class="gone">c</p>`, `<p>a</p>`},
-		{"block span", `.blk { display: block }`, `<p><span class="blk">a</span></p>`, `<p><div>a</div></p>`},
-		{"block link", `a.blk { display: block }`, `<p><a class="blk" href="#x">a</a></p>`, `<p><div><a href="#x">a</a></div></p>`},
-		{"indented quote", `.ext { margin-left: 2em }`, `<p class="ext">a</p>`, `<blockquote>a</blockquote>`},
+		{"block span in a paragraph", `.blk { display: block }`, `<p><span class="blk">a</span></p>`, `<p>a</p>`},
+		{"block link in a paragraph", `a.blk { display: block }`, `<p><a class="blk" href="#x">a</a></p>`, `<p><a href="#x">a</a></p>`},
+		{"verse lines in a paragraph", `.l { display: block }`, `<p>x<span class="l">one</span> <span class="l">two</span><b>y</b></p>`, `<p>x<br/>one <br/>two<br/><b>y</b></p>`},
+		{"block span in a div", `.blk { display: block }`, `<div><span class="blk">a</span>b</div>`, `<div><div>a</div>b</div>`},
+		{"block link in a div", `a.blk { display: block }`, `<div><a class="blk" href="#x">a</a></div>`, `<div><div><a href="#x">a</a></div></div>`},
+		{"inline-block around blocks", `.it { font-style: italic } .ib { display: inline-block }`, `<div class="it"><blockquote class="ib"><p>a</p></blockquote></div>`, `<div><blockquote><p><i>a</i></p></blockquote></div>`},
+		{"bold table head", `thead { font-weight: bold }`, `<table><thead><tr><td>a</td></tr></thead></table>`, `<table><thead><tr><td><b>a</b></td></tr></thead></table>`},
+		{"indented quote", `.ext { margin-left: 2em }`, `<p class="ext">a <i>b</i></p>`, `<blockquote><div>a <i>b</i></div></blockquote>`},
 		{"indented poem", `.poem { margin-left: 2em }`, `<div class="poem"><p>line one</p><p>line two</p></div>` + strings.Repeat(filler, 3), `<blockquote><p>line one</p><p>line two</p></blockquote>` + strings.Repeat(filler, 3)},
 		{"indented chapter wrapper", `.chap { margin-left: 2em }`, `<div class="chap"><h1>T</h1><p>a</p></div>`, `<div><h1>T</h1><p>a</p></div>`},
 		{"hanging indent", `.ix { margin-left: 2em; text-indent: -2em }`, `<p class="ix">a</p>`, `<p>a</p>`},
@@ -89,6 +94,10 @@ func TestBake(t *testing.T) {
 		{"spacer", `.pad { padding-left: 1em }`, `<p>1.<span class="pad"></span>Text</p>`, `<p>1. Text</p>`},
 		{"presentational and invalid data attributes", ``, `<p align="center" data-AmznRemoved="x" data-ok="y">a</p>`, `<p data-ok="y">a</p>`},
 		{"tt", ``, `<p><tt>x</tt></p>`, `<p><code>x</code></p>`},
+		{"samp in a proportional font", `samp { font-family: "LinuxBR", "Verdana", sans-serif }`, `<p><samp>ERSTER TEIL</samp></p>`, `<p>ERSTER TEIL</p>`},
+		{"kbd in a proportional font shorthand", `kbd { font: bold 1em Georgia, serif }`, `<p><kbd>x</kbd></p>`, `<p><b>x</b></p>`},
+		{"code in a monospace font", `body { font-family: Georgia } code { font-family: "Courier New", monospace }`, `<p><code>x</code></p>`, `<p><code>x</code></p>`},
+		{"code inherits no family", `p { font-family: Georgia }`, `<p><code>x</code></p>`, `<p><code>x</code></p>`},
 		{"style element and attribute", `p { color: red }`, `<style>.x { font-style: italic }</style><p class="x" style="font-weight: bold">a</p>`, `<p><b><i>a</i></b></p>`},
 	}
 	for _, tt := range tests {
@@ -120,6 +129,37 @@ func TestHeadingsArePromotedBelowLargerRealHeadings(t *testing.T) {
 	}
 	if len(findings) != 1 || findings[0].Code != CodeHeadings {
 		t.Errorf("findings %+v", findings)
+	}
+}
+
+func TestNavLabelSpansStay(t *testing.T) {
+	// ARRANGE: a navigation document whose entry without a target has a span as its label.
+	navOPF := strings.Replace(opf, `<item id="b" href="text/b.xhtml" media-type="application/xhtml+xml"/>`,
+		`<item id="b" href="text/b.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, 1)
+	nav := `<nav epub:type="toc"><ol><li><span>(Untitled)</span><ol><li><a href="a.xhtml">A</a></li></ol></li></ol></nav>`
+	b, err := container.Read(epubtest.Build(t, []epubtest.File{
+		{Name: "mimetype", Data: "application/epub+zip"},
+		{Name: "META-INF/container.xml", Data: epubtest.Container},
+		{Name: "OEBPS/content.opf", Data: navOPF},
+		{Name: "OEBPS/text/a.xhtml", Data: page(strings.Repeat(filler, 20))},
+		{Name: "OEBPS/text/b.xhtml", Data: strings.Replace(page(nav), "<html ", `<html xmlns:epub="http://www.idpf.org/2007/ops" `, 1)},
+		{Name: "OEBPS/styles/book.css", Data: `p { margin: 0 }`},
+		{Name: "OEBPS/styles/base.css", Data: ``},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ACT
+	got, _, err := Apply(b)
+
+	// ASSERT
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := got.Entry("OEBPS/text/b.xhtml")
+	if !strings.Contains(string(e.Data), `<li><span>(Untitled)</span><ol>`) {
+		t.Errorf("label span lost:\n%s", e.Data)
 	}
 }
 

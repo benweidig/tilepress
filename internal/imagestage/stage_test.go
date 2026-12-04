@@ -9,6 +9,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 
@@ -257,6 +258,41 @@ func TestDecorations(t *testing.T) {
 	}
 }
 
+func TestSrcsetUsesTheLargestCandidate(t *testing.T) {
+	// ARRANGE: an img with a 2x version, and a picture whose source CrossInk ignores.
+	b := fixture{files: map[string]string{
+		"a.xhtml": fmt.Sprintf(page, `<p>The rabbit is late.</p><p><img src="r.png" srcset="r-2x.png 2x, r.png 1x" sizes="50vw" alt="Rabbit"/></p>`+
+			`<p>The cat grins.</p><picture><source srcset="c.png 600w"/><img src="c-small.png" srcset="c-small.png 200w, c-big.png 800w" alt="Cat"/></picture>`),
+		"r.png":       encode(t, "png", drawing(200, 300)),
+		"r-2x.png":    encode(t, "png", drawing(400, 600)),
+		"c.png":       encode(t, "png", drawing(600, 300)),
+		"c-small.png": encode(t, "png", drawing(200, 100)),
+		"c-big.png":   encode(t, "png", drawing(800, 400)),
+	}, spine: []string{"a.xhtml"}}.build(t)
+
+	// ACT
+	got, findings := run(t, b)
+
+	// ASSERT
+	html := doc(t, got, "a.xhtml")
+	for _, want := range []string{`<img src="r-2x.png" alt="Rabbit"/>`, `<picture><img src="c-big.png" alt="Cat"/></picture>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("want %s in\n%s", want, html)
+		}
+	}
+	for _, name := range []string{"r.png", "c.png", "c-small.png"} {
+		if _, ok := got.Entry("OEBPS/" + name); ok {
+			t.Errorf("%s is still in the book", name)
+		}
+	}
+	if size := sidecars(t, got)["OEBPS/r-2x.png"]; size != [2]int{400, 600} {
+		t.Errorf("sidecar %v, want 400x600 from the 2x image", size)
+	}
+	if c := codes(findings); c != "cover-missing srcset-resolved images-unused" {
+		t.Errorf("findings %s", c)
+	}
+}
+
 func TestCoverIsDeclaredConvertedAndUnwrapped(t *testing.T) {
 	// ARRANGE: an SVG cover page and no cover declaration.
 	b := fixture{files: map[string]string{
@@ -336,6 +372,26 @@ func TestSVG(t *testing.T) {
 	}
 	if it, ok := item(got, "tilepress-svg-1"); !ok || it.MediaType != "image/png" {
 		t.Errorf("rasterised SVG not in the manifest: %+v", it)
+	}
+}
+
+func TestTheSVGPropertyGoesWithTheLastSVG(t *testing.T) {
+	// ARRANGE: a document declared svg because it shows an SVG image, and one with inline SVG text.
+	icon := `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect x="10" y="10" width="70" height="40" fill="#000"/></svg>`
+	b := fixture{files: map[string]string{
+		"a.xhtml":  fmt.Sprintf(page, `<p>The icon:</p><p><img src="icon.svg" alt="i"/></p>`),
+		"b.xhtml":  fmt.Sprintf(page, `<p>text</p>`),
+		"icon.svg": icon,
+	}, props: map[string]string{"a.xhtml": "svg", "b.xhtml": "svg"}, spine: []string{"a.xhtml", "b.xhtml"}}.build(t)
+
+	// ACT
+	got, _ := run(t, b)
+
+	// ASSERT
+	for _, name := range []string{"a-xhtml", "b-xhtml"} {
+		if it, _ := item(got, name); slices.Contains(it.Properties, "svg") {
+			t.Errorf("%s keeps the svg property", name)
+		}
 	}
 }
 

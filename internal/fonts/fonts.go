@@ -328,8 +328,8 @@ func describeFonts(removed, encrypted map[string]bool) string {
 	return s
 }
 
-// removeEncryption deletes encryption.xml when it only lists removed fonts. It reports whether the
-// file stays.
+// removeEncryption deletes encryption.xml when it only lists removed fonts and files the book does
+// not contain. It reports whether the file stays.
 func removeEncryption(b book.Book, removed map[string]bool) (book.Book, bool, error) {
 	e, ok := b.Entry(encryptionPath)
 	if !ok {
@@ -346,7 +346,8 @@ func removeEncryption(b book.Book, removed map[string]bool) (book.Book, bool, er
 		return b, true, nil // the DRM check accepted it, so leave it as it is
 	}
 	for _, d := range doc.Data {
-		if !removed[book.ResolveHref("", d.Ref.URI)] {
+		p := book.ResolveHref("", d.Ref.URI)
+		if _, exists := b.Entry(p); exists && !removed[p] {
 			return b, true, nil
 		}
 	}

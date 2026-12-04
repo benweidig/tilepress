@@ -117,7 +117,7 @@ func TestFontsAreRemoved(t *testing.T) {
 
 func TestEncryptionIsKeptWhenItListsOtherFiles(t *testing.T) {
 	// ARRANGE
-	enc := epubtest.File{Name: "META-INF/encryption.xml", Data: encryption("OEBPS/fonts/serif.otf", "OEBPS/other.bin")}
+	enc := epubtest.File{Name: "META-INF/encryption.xml", Data: encryption("OEBPS/fonts/serif.otf", "OEBPS/text/a.xhtml")}
 
 	// ACT
 	b, findings := apply(t, `<p>a</p>`, `<p>n</p>`, enc)
@@ -128,6 +128,22 @@ func TestEncryptionIsKeptWhenItListsOtherFiles(t *testing.T) {
 	}
 	if message(findings, CodeEncryption) == "" {
 		t.Error("no finding")
+	}
+}
+
+func TestEncryptionOfMissingFilesIsRemoved(t *testing.T) {
+	// ARRANGE: encryption.xml lists a removed font and fonts the book does not contain.
+	enc := epubtest.File{Name: "META-INF/encryption.xml", Data: encryption("OEBPS/fonts/serif.otf", "fonts/00001.otf", "fonts/00002.otf")}
+
+	// ACT
+	b, findings := apply(t, `<p>a</p>`, `<p>n</p>`, enc)
+
+	// ASSERT
+	if _, ok := b.Entry("META-INF/encryption.xml"); ok {
+		t.Error("encryption.xml kept")
+	}
+	if got := message(findings, CodeEncryption); got != "" {
+		t.Errorf("finding %q", got)
 	}
 }
 
@@ -146,6 +162,7 @@ func TestText(t *testing.T) {
 		{"non-breaking hyphen becomes a hyphen", "<p>e\u2011mail</p>", "<p>e\u2010mail</p>", ""},
 		{"circled numbers", `<p>popped ① captured ⑳ ❿ ➀ ➓ ⓪</p>`, `<p>popped (1) captured (20) (10) (1) (10) (0)</p>`, ""},
 		{"arrows", `<p>a → b ← c ↔ d ⇒ e ⇐ f ⇔ g ⟶ h ↦ i</p>`, `<p>a -&gt; b &lt;- c &lt;-&gt; d =&gt; e &lt;= f &lt;=&gt; g -&gt; h |-&gt; i</p>`, ""},
+		{"back-link arrows", `<p>a<a href="#n1">↩</a> b ↪</p>`, `<p>a<a href="#n1">&lt;-</a> b -&gt;</p>`, ""},
 		{"emoji", `<p>a 💩 b</p>`, `<p>a &lt;pile of poo&gt; b</p>`, ""},
 		{"emoji with skin tone and variation selector", "<p>👍🏽 ❤\ufe0f 🚀\ufe0f</p>", "<p>&lt;thumbs up sign&gt; ❤\ufe0f &lt;rocket&gt;</p>", "1 character the reader fonts cannot draw: U+2764 ❤ (1)"},
 		{"joined emoji", "<p>👨\u200d💻!</p>", `<p>&lt;man personal computer&gt;!</p>`, ""},
