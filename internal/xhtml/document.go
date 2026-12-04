@@ -2,7 +2,12 @@
 // well-formed XHTML that a strict XML parser such as expat accepts.
 package xhtml
 
-import "golang.org/x/net/html"
+import (
+	"bytes"
+	"slices"
+
+	"golang.org/x/net/html"
+)
 
 // Document is a parsed content document.
 type Document struct {
@@ -87,4 +92,39 @@ func textContent(n *html.Node) string {
 		s += textContent(c)
 	}
 	return s
+}
+
+// Attr returns the value of an attribute by its qualified name, e.g. "xlink:href".
+func Attr(n *html.Node, key string) (string, bool) { return attr(n, key) }
+
+// SetAttr sets an attribute by its qualified name.
+func SetAttr(n *html.Node, key, val string) { setAttr(n, key, val) }
+
+// RemoveAttr removes an attribute by its qualified name.
+func RemoveAttr(n *html.Node, key string) {
+	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return qualified(a) == key })
+}
+
+// Elements returns every element below n in document order, n included.
+func Elements(n *html.Node) []*html.Node { return elements(n) }
+
+// TextContent concatenates all text below n.
+func TextContent(n *html.Node) string { return textContent(n) }
+
+// Fragment writes an element and its content as a standalone XML document.
+// It is used to hand an inline SVG to a rasteriser.
+func Fragment(n *html.Node) []byte {
+	var w bytes.Buffer
+	if _, ok := attr(n, "xmlns"); !ok && n.Namespace == "svg" {
+		defer func(a []html.Attribute) { n.Attr = a }(n.Attr)
+		n.Attr = append(append([]html.Attribute(nil), n.Attr...), html.Attribute{Key: "xmlns", Val: nsSVG})
+	}
+	prefixes := declaredPrefixes(n)
+	prefixes["xlink"] = true
+	if _, ok := attr(n, "xmlns:xlink"); !ok {
+		defer func(a []html.Attribute) { n.Attr = a }(n.Attr)
+		n.Attr = append(append([]html.Attribute(nil), n.Attr...), html.Attribute{Key: "xmlns:xlink", Val: nsXLink})
+	}
+	writeNode(&w, n, prefixes)
+	return w.Bytes()
 }

@@ -10,7 +10,9 @@ import (
 
 	"tilepress/internal/book"
 	"tilepress/internal/finding"
+	"tilepress/internal/imagestage"
 	"tilepress/internal/marker"
+	"tilepress/internal/profile"
 	"tilepress/internal/run"
 	"tilepress/internal/xhtml"
 )
@@ -22,6 +24,7 @@ type optimizeFlags struct {
 	force  bool
 	skip   bool
 	dryRun bool
+	report string
 }
 
 func newOptimizeCmd(e env) *cobra.Command {
@@ -57,6 +60,7 @@ question decides whether all of them are replaced or skipped.`,
 	flags.BoolVarP(&f.force, "force", "f", false, "replace existing files and redo books that are up to date")
 	flags.BoolVarP(&f.skip, "skip", "s", false, "skip existing files without asking")
 	flags.BoolVarP(&f.dryRun, "dry-run", "n", false, "print what would happen and write nothing")
+	flags.StringVar(&f.report, "report", "", "write every finding to `FILE`")
 	_ = cmd.MarkFlagDirname("output") // the flag exists, so this cannot fail
 	return cmd
 }
@@ -113,8 +117,12 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	}
 
 	written, skipped := 0, 0
+	var report strings.Builder
 	for _, it := range items {
 		res := run.Execute(it, want, transform)
+		for _, fd := range res.Findings {
+			fmt.Fprintf(&report, "%s\t%s\t%s\t%s\n", it.Job.Source, fd.Path, fd.Code, fd.Message)
+		}
 		switch {
 		case res.Err != nil:
 			failed++
@@ -131,13 +139,23 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 		}
 	}
 	fmt.Fprintf(e.stdout, "%d written, %d skipped, %d failed\n", written, skipped, failed)
+	if f.report != "" {
+		if err := run.WriteFileAtomic(f.report, []byte(report.String())); err != nil {
+			fmt.Fprintln(e.stderr, "tilepress:", err)
+			failed++
+		}
+	}
 	return exitCode(failed)
 }
 
 // transform runs every stage built so far.
 func transform(b book.Book) (book.Book, []finding.Finding, error) {
-	b, findings := xhtml.Apply(b)
-	return b, findings, nil
+	b, findings, err := xhtml.Apply(b)
+	if err != nil {
+		return b, findings, err
+	}
+	b, more, err := imagestage.Apply(b, profile.Default)
+	return b, append(findings, more...), err
 }
 
 // warnings formats the finding count for the result line.

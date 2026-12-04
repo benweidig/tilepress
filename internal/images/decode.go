@@ -25,10 +25,11 @@ func Decode(data []byte) (*image.Gray, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("decode image: %w", err)
 	}
-	return grey(img), format, nil
+	return Grey(img), format, nil
 }
 
-func grey(img image.Image) *image.Gray {
+// Grey converts an image to grey, flattening transparency onto white.
+func Grey(img image.Image) *image.Gray {
 	b := img.Bounds()
 	// The pipeline indexes Pix as width x height, so only a tight image is reused.
 	if g, ok := img.(*image.Gray); ok && b.Min == (image.Point{}) && g.Stride == b.Dx() && len(g.Pix) == b.Dx()*b.Dy() {

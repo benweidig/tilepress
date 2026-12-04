@@ -17,8 +17,10 @@ const (
 
 // Apply rewrites every XHTML content document of a book as clean, well-formed XHTML.
 // A document that cannot be read at all stays unchanged and is reported.
-func Apply(b book.Book) (book.Book, []finding.Finding) {
+// The manifest loses the mathml and scripted properties of documents that no longer need them.
+func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 	var findings []finding.Finding
+	edits := map[string]book.ItemEdit{}
 	for _, item := range b.Package.Manifest {
 		if item.MediaType != "application/xhtml+xml" {
 			continue
@@ -41,9 +43,43 @@ func Apply(b book.Book) (book.Book, []finding.Finding) {
 			findings = append(findings, finding.Finding{Path: item.Path, Code: CodeMathML,
 				Message: fmt.Sprintf("%d MathML formulas replaced by their text", c.MathML)})
 		}
+		var drop []string
+		if c.MathML > 0 && slices.Contains(item.Properties, "mathml") {
+			drop = append(drop, "mathml")
+		}
+		if c.Scripts > 0 && slices.Contains(item.Properties, "scripted") {
+			drop = append(drop, "scripted")
+		}
+		if len(drop) > 0 {
+			edits[item.ID] = book.ItemEdit{RemoveProperties: drop}
+		}
 		e.Data = Write(doc)
 		e.Store = false
 		b = b.WithEntry(e)
 	}
-	return b, findings
+	if len(edits) == 0 {
+		return b, findings, nil
+	}
+	b, err := editPackage(b, book.PackageEdit{Items: edits})
+	return b, findings, err
+}
+
+// editPackage applies an edit to the package document and parses it again.
+func editPackage(b book.Book, edit book.PackageEdit) (book.Book, error) {
+	opf, ok := b.Entry(b.Package.Path)
+	if !ok {
+		return b, fmt.Errorf("package document %s missing", b.Package.Path)
+	}
+	data, err := book.EditPackage(opf.Data, edit)
+	if err != nil {
+		return b, fmt.Errorf("edit package document: %w", err)
+	}
+	pkg, err := book.ParsePackage(opf.Name, data)
+	if err != nil {
+		return b, fmt.Errorf("edited package document: %w", err)
+	}
+	opf.Data = data
+	b = b.WithEntry(opf)
+	b.Package = pkg
+	return b, nil
 }

@@ -67,11 +67,17 @@ func Process(data []byte, box image.Point) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	return ProcessGrey(src, box)
+}
+
+// ProcessGrey is Process for an image that is already decoded.
+func ProcessGrey(src *image.Gray, box image.Point) (Result, error) {
 	stats := Measure(src)
 	kind := Classify(stats)
 	scaled := Scale(src, Fit(src.Bounds().Size(), box))
 	r := Result{Kind: kind, Stats: stats, Scaled: scaled}
 	r.Pixels = Tone(scaled, Defaults(kind))
+	var err error
 	r.Fallback, r.FallbackType, err = fallback(scaled, kind)
 	return r, err
 }
@@ -83,6 +89,11 @@ func Cover(data []byte, box image.Point) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return CoverGrey(src, box)
+}
+
+// CoverGrey is Cover for an image that is already decoded.
+func CoverGrey(src *image.Gray, box image.Point) ([]byte, error) {
 	return encodeJPEG(Scale(src, Fit(src.Bounds().Size(), box)))
 }
 

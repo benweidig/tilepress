@@ -201,14 +201,14 @@ func TestApply(t *testing.T) {
 	// ARRANGE
 	opf := strings.Replace(epubtest.OPF, `<item id="ch1" href="text/chapter%201.xhtml" media-type="application/xhtml+xml"/>`,
 		`<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
-    <item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>
+    <item id="b" href="b.xhtml" media-type="application/xhtml+xml" properties="scripted"/>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, 1)
 	b, err := container.Read(epubtest.Build(t, []epubtest.File{
 		{Name: "mimetype", Data: "application/epub+zip"},
 		{Name: "META-INF/container.xml", Data: epubtest.Container},
 		{Name: "OEBPS/content.opf", Data: opf},
 		{Name: "OEBPS/a.xhtml", Data: head + `<p>broken<br></p>` + tail},
-		{Name: "OEBPS/b.xhtml", Data: head + `<section><p>fine</p></section>` + tail},
+		{Name: "OEBPS/b.xhtml", Data: head + `<section><p>fine</p></section><script>x()</script>` + tail},
 		{Name: "OEBPS/nav.xhtml", Data: head + `<nav epub:type="toc"><ol><li><a href="a.xhtml">A</a></li></ol></nav>` + tail},
 	}))
 	if err != nil {
@@ -216,7 +216,10 @@ func TestApply(t *testing.T) {
 	}
 
 	// ACT
-	got, findings := Apply(b)
+	got, findings, err := Apply(b)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// ASSERT
 	if len(findings) != 1 || findings[0].Path != "OEBPS/a.xhtml" || findings[0].Code != CodeRepaired {
@@ -226,6 +229,11 @@ func TestApply(t *testing.T) {
 		e, _ := got.Entry(name)
 		if !bytes.Contains(e.Data, []byte(want)) {
 			t.Errorf("%s lacks %q:\n%s", name, want, e.Data)
+		}
+	}
+	for _, it := range got.Package.Manifest {
+		if it.ID == "b" && len(it.Properties) != 0 {
+			t.Errorf("b.xhtml keeps properties %v after its script was removed", it.Properties)
 		}
 	}
 	if orig, _ := b.Entry("OEBPS/b.xhtml"); bytes.Contains(orig.Data, []byte("<div>")) {
