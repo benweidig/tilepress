@@ -8,7 +8,7 @@ import (
 
 // Change counts what Clean did to a document.
 type Change struct {
-	Scripts, Comments, EmptySpans, KoboSpans, Renamed, MathML int
+	Scripts, Comments, EmptySpans, KoboSpans, MathML int
 }
 
 // blockRenames maps elements that CrossInk does not treat as blocks to a block it knows.
@@ -19,24 +19,62 @@ var blockRenames = map[string]string{
 }
 
 // PreClass marks a former pre element. The generated stylesheet keeps its whitespace.
-const PreClass = "tp-pre"
+const PreClass = "pre"
 
-// Clean removes and renames what CrossInk cannot use. In the navigation document nothing is
-// renamed, because EPUB requires its nav element.
-func Clean(doc Document, isNav bool) Change {
+// Clean removes what CrossInk cannot use. Renames are left to Rename, so that the CSS stage can
+// still match the publisher's selectors against the original element names.
+func Clean(doc Document) Change {
 	var c Change
 	c.Comments = removeComments(doc.Root)
-	clean(doc.Root, isNav, &c)
+	clean(doc.Root, &c)
 	return c
+}
+
+// Rename turns elements that CrossInk does not treat as blocks into ones it does, and tt into
+// code. In the navigation document nothing is renamed, because EPUB requires its nav element.
+// It returns the number of renamed elements.
+func Rename(doc Document, isNav bool) int {
+	if isNav {
+		return 0
+	}
+	count := 0
+	for _, n := range elements(doc.Root) {
+		if n.Namespace != "" {
+			continue
+		}
+		switch {
+		case n.Data == "pre":
+			n.Data = "div"
+			addClass(n, PreClass)
+		case n.Data == "tt":
+			n.Data = "code"
+		case n.Data == "dt":
+			// A term becomes a bold paragraph.
+			n.Data = "p"
+			b := &html.Node{Type: html.ElementNode, Data: "b"}
+			for ch := n.FirstChild; ch != nil; ch = n.FirstChild {
+				n.RemoveChild(ch)
+				b.AppendChild(ch)
+			}
+			n.AppendChild(b)
+		case blockRenames[n.Data] != "":
+			n.Data = blockRenames[n.Data]
+		default:
+			continue
+		}
+		n.DataAtom = 0
+		count++
+	}
+	return count
 }
 
 // clean handles the children of n before n itself, so an unwrapped or emptied child is final
 // when its parent is looked at.
-func clean(n *html.Node, isNav bool, c *Change) {
+func clean(n *html.Node, c *Change) {
 	for ch := n.FirstChild; ch != nil; {
 		next := ch.NextSibling
 		if ch.Type == html.ElementNode {
-			clean(ch, isNav, c)
+			clean(ch, c)
 		}
 		ch = next
 	}
@@ -59,24 +97,6 @@ func clean(n *html.Node, isNav bool, c *Change) {
 	case n.Data == "span" && n.FirstChild == nil && bare(n):
 		n.Parent.RemoveChild(n)
 		c.EmptySpans++
-	case isNav:
-	case n.Data == "pre":
-		n.Data = "div"
-		addClass(n, PreClass)
-		c.Renamed++
-	case n.Data == "dt":
-		// A term becomes a bold paragraph.
-		n.Data = "p"
-		b := &html.Node{Type: html.ElementNode, Data: "b"}
-		for ch := n.FirstChild; ch != nil; ch = n.FirstChild {
-			n.RemoveChild(ch)
-			b.AppendChild(ch)
-		}
-		n.AppendChild(b)
-		c.Renamed++
-	case blockRenames[n.Data] != "":
-		n.Data = blockRenames[n.Data]
-		c.Renamed++
 	}
 }
 
@@ -155,6 +175,9 @@ func hasClass(n *html.Node, class string) bool {
 }
 
 func addClass(n *html.Node, class string) {
+	if hasClass(n, class) {
+		return
+	}
 	v, _ := attr(n, "class")
 	setAttr(n, "class", strings.TrimSpace(v+" "+class))
 }

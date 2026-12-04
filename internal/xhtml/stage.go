@@ -16,6 +16,7 @@ const (
 )
 
 // Apply rewrites every XHTML content document of a book as clean, well-formed XHTML.
+// Renaming elements is left to the CSS stage, which calls Rename after reading the styles.
 // A document that cannot be read at all stays unchanged and is reported.
 // The manifest loses the mathml and scripted properties of documents that no longer need them.
 func Apply(b book.Book) (book.Book, []finding.Finding, error) {
@@ -38,7 +39,7 @@ func Apply(b book.Book) (book.Book, []finding.Finding, error) {
 			findings = append(findings, finding.Finding{Path: item.Path, Code: CodeRepaired,
 				Message: "not well-formed XML; repaired with the HTML5 parser"})
 		}
-		c := Clean(doc, slices.Contains(item.Properties, "nav"))
+		c := Clean(doc)
 		if c.MathML > 0 {
 			findings = append(findings, finding.Finding{Path: item.Path, Code: CodeMathML,
 				Message: fmt.Sprintf("%d MathML formulas replaced by their text", c.MathML)})

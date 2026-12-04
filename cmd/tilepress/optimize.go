@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"tilepress/internal/bake"
 	"tilepress/internal/book"
 	"tilepress/internal/finding"
 	"tilepress/internal/imagestage"
@@ -154,7 +155,12 @@ func transform(b book.Book) (book.Book, []finding.Finding, error) {
 	if err != nil {
 		return b, findings, err
 	}
-	b, more, err := imagestage.Apply(b, profile.Default)
+	b, more, err := bake.Apply(b)
+	findings = append(findings, more...)
+	if err != nil {
+		return b, findings, err
+	}
+	b, more, err = imagestage.Apply(b, profile.Default)
 	return b, append(findings, more...), err
 }
 

@@ -26,7 +26,8 @@ func process(t *testing.T, src string, isNav bool) (body string, repaired bool) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	Clean(doc, isNav)
+	Clean(doc)
+	Rename(doc, isNav)
 	out := Write(doc)
 	assertStrict(t, out)
 	s := string(out)
@@ -129,7 +130,8 @@ func TestClean(t *testing.T) {
 		{"header, footer, aside, nav", `<header>h</header><footer>f</footer><aside>a</aside><nav>n</nav>`, `<div>h</div><div>f</div><div>a</div><div>n</div>`},
 		{"figcaption", `<figure><img src="a.jpg" alt=""/><figcaption>c</figcaption></figure>`, `<figure><img src="a.jpg" alt=""/><div>c</div></figure>`},
 		{"definition list", `<dl><dt>term <i>x</i></dt><dd>def</dd></dl>`, `<div><p><b>term <i>x</i></b></p><blockquote>def</blockquote></div>`},
-		{"pre", `<pre class="code">a  b</pre>`, `<div class="code tp-pre">a  b</div>`},
+		{"pre", `<pre class="code">a  b</pre>`, `<div class="code pre">a  b</div>`},
+		{"tt", `<p><tt>x</tt></p>`, `<p><code>x</code></p>`},
 		{"koboSpan", `<p><span class="koboSpan" id="kobo.1.1">a</span> <span class="koboSpan">b</span></p>`, `<p>a b</p>`},
 		{"kobo wrappers", `<div id="book-columns"><div id="book-inner"><p>a</p></div></div>`, `<p>a</p>`},
 		{"MathML with alttext", `<p><math xmlns="http://www.w3.org/1998/Math/MathML" alttext="x^2"><mi>x</mi></math></p>`, `<p>x^2</p>`},
@@ -225,7 +227,7 @@ func TestApply(t *testing.T) {
 	if len(findings) != 1 || findings[0].Path != "OEBPS/a.xhtml" || findings[0].Code != CodeRepaired {
 		t.Errorf("findings %+v, want one repair of a.xhtml", findings)
 	}
-	for name, want := range map[string]string{"OEBPS/a.xhtml": "<br/>", "OEBPS/b.xhtml": "<div><p>fine</p></div>", "OEBPS/nav.xhtml": "<nav "} {
+	for name, want := range map[string]string{"OEBPS/a.xhtml": "<br/>", "OEBPS/b.xhtml": "<section><p>fine</p></section>", "OEBPS/nav.xhtml": "<nav "} {
 		e, _ := got.Entry(name)
 		if !bytes.Contains(e.Data, []byte(want)) {
 			t.Errorf("%s lacks %q:\n%s", name, want, e.Data)
@@ -236,7 +238,7 @@ func TestApply(t *testing.T) {
 			t.Errorf("b.xhtml keeps properties %v after its script was removed", it.Properties)
 		}
 	}
-	if orig, _ := b.Entry("OEBPS/b.xhtml"); bytes.Contains(orig.Data, []byte("<div>")) {
+	if orig, _ := b.Entry("OEBPS/b.xhtml"); bytes.Contains(orig.Data, []byte("<script>")) == false {
 		t.Error("Apply changed its argument")
 	}
 }
