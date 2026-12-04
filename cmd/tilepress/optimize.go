@@ -9,8 +9,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"tilepress/internal/book"
+	"tilepress/internal/finding"
 	"tilepress/internal/marker"
 	"tilepress/internal/run"
+	"tilepress/internal/xhtml"
 )
 
 const profileName = "picco"
@@ -112,14 +114,14 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 
 	written, skipped := 0, 0
 	for _, it := range items {
-		res := run.Execute(it, want, identity)
+		res := run.Execute(it, want, transform)
 		switch {
 		case res.Err != nil:
 			failed++
 			fmt.Fprintf(e.stdout, "%s  failed: %v\n", it.Job.Source, res.Err)
 		case it.Action.Writes():
 			written++
-			fmt.Fprintf(e.stdout, "%s  optimized  %s -> %s\n", it.Job.Source, size(res.Before), size(res.After))
+			fmt.Fprintf(e.stdout, "%s  optimized  %s -> %s%s\n", it.Job.Source, size(res.Before), size(res.After), warnings(len(res.Findings)))
 		case it.Action == run.SkipUpToDate:
 			skipped++
 			fmt.Fprintf(e.stdout, "%s  up to date\n", it.Job.Source)
@@ -132,8 +134,22 @@ func optimize(paths []string, f optimizeFlags, e env) int {
 	return exitCode(failed)
 }
 
-// identity is the transformation of step 1: the book is only rewritten.
-func identity(b book.Book) (book.Book, error) { return b, nil }
+// transform runs every stage built so far.
+func transform(b book.Book) (book.Book, []finding.Finding, error) {
+	b, findings := xhtml.Apply(b)
+	return b, findings, nil
+}
+
+// warnings formats the finding count for the result line.
+func warnings(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return ", 1 warning"
+	}
+	return fmt.Sprintf(", %d warnings", n)
+}
 
 func askConflicts(stdin io.Reader, stdout io.Writer, pending []run.Item, upToDate int) run.Answer {
 	if pending[0].Job.InPlace() {

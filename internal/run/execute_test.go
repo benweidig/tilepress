@@ -9,12 +9,13 @@ import (
 	"tilepress/internal/book"
 	"tilepress/internal/container"
 	"tilepress/internal/epubtest"
+	"tilepress/internal/finding"
 	"tilepress/internal/marker"
 )
 
 var current = marker.Marker{Tool: marker.Tool, Version: "1", Profile: "picco"}
 
-func identity(b book.Book) (book.Book, error) { return b, nil }
+func identity(b book.Book) (book.Book, []finding.Finding, error) { return b, nil, nil }
 
 func TestExecuteWritesTheBookWithAMarker(t *testing.T) {
 	// ARRANGE
@@ -81,7 +82,7 @@ func TestExecuteKeepsTheTargetWhenTheTransformFails(t *testing.T) {
 	job := Job{Source: filepath.Join(dir, "a.epub"), Target: filepath.Join(dir, "a.epub")}
 	src := epubtest.Build(t, epubtest.Minimal())
 	write(t, job.Source, src)
-	failing := func(book.Book) (book.Book, error) { return book.Book{}, errors.New("boom") }
+	failing := func(book.Book) (book.Book, []finding.Finding, error) { return book.Book{}, nil, errors.New("boom") }
 
 	// ACT
 	res := Execute(Item{Job: job, Action: Replace}, current, failing)

@@ -9,6 +9,7 @@ import (
 
 	"tilepress/internal/book"
 	"tilepress/internal/container"
+	"tilepress/internal/finding"
 	"tilepress/internal/marker"
 )
 
@@ -39,15 +40,16 @@ func Assess(j Job, want marker.Marker) (Status, error) {
 	return UpToDate, nil
 }
 
-// Transform changes a book. It must not change its argument.
-type Transform func(book.Book) (book.Book, error)
+// Transform changes a book and reports what it found. It must not change its argument.
+type Transform func(book.Book) (book.Book, []finding.Finding, error)
 
 // Result is the outcome of one executed item.
 type Result struct {
-	Item   Item
-	Err    error
-	Before int64
-	After  int64
+	Item     Item
+	Err      error
+	Findings []finding.Finding
+	Before   int64
+	After    int64
 }
 
 // Execute optimizes one item whose action writes.
@@ -72,7 +74,7 @@ func Execute(it Item, want marker.Marker, transform Transform) Result {
 		res.Err = err
 		return res
 	}
-	if b, err = transform(b); err != nil {
+	if b, res.Findings, err = transform(b); err != nil {
 		res.Err = err
 		return res
 	}
