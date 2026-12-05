@@ -4,8 +4,8 @@ go 1.27.4
 
 require (
 	github.com/spf13/cobra v1.10.2
-	github.com/srwiley/oksvg v0.0.0-20230529213949-c8545be91ac7
-	github.com/srwiley/rasterx v0.0.0-20221011162632-8108019fcaf7
+	github.com/srwiley/oksvg v0.0.0-20261205032132-34f653cf59c4
+	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
 	golang.org/x/text v0.44.0
