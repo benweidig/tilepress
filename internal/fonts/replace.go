@@ -12,6 +12,7 @@ const (
 	kindArrow   = "arrow"
 	kindNumber  = "circled number"
 	kindHyphen  = "non-breaking hyphen"
+	kindTM      = "trademark sign"
 	kindEmoji   = "emoji"
 	zeroWidthJ  = 0x200D
 	flagA       = 0x1F1E6
@@ -20,7 +21,7 @@ const (
 	skinToneTop = 0x1F3FF
 )
 
-var kinds = []string{kindArrow, kindNumber, kindHyphen, kindEmoji}
+var kinds = []string{kindArrow, kindNumber, kindHyphen, kindTM, kindEmoji}
 
 // arrows maps arrows to the ASCII arrows programmers and mathematicians write.
 var arrows = map[rune]string{
@@ -44,6 +45,9 @@ func replacement(r rune) (string, string, bool) {
 	}
 	if r == 0x2011 { // the hyphen U+2010 looks the same and only allows a break
 		return "‐", kindHyphen, true
+	}
+	if r == 0x2122 { // the reader fonts draw © and ®, but not ™
+		return "(TM)", kindTM, true
 	}
 	return "", "", false
 }

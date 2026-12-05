@@ -127,7 +127,7 @@ Publisher CSS is turned into markup, then removed.
 ### Fonts
 
 - Removes embedded fonts and their font obfuscation.
-- Replaces characters the reader fonts cannot draw, such as arrows, circled numbers and emoji, with text they can draw.
+- Replaces characters the reader fonts cannot draw, such as arrows, circled numbers, the trademark sign and emoji, with text they can draw.
 - Turns ornament-only lines into rules.
 - Adds DejaVu Sans Mono for books with code/monospace requirments.
 

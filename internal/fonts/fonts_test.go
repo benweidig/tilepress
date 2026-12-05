@@ -173,6 +173,8 @@ func TestText(t *testing.T) {
 		{"emoji with skin tone and variation selector", "<p>👍🏽 ❤\ufe0f 🚀\ufe0f</p>", "<p>&lt;thumbs up sign&gt; ❤\ufe0f &lt;rocket&gt;</p>", "1 character the reader fonts cannot draw: U+2764 ❤ (1)"},
 		{"joined emoji", "<p>👨\u200d💻!</p>", `<p>&lt;man personal computer&gt;!</p>`, ""},
 		{"flag", `<p>🇩🇪 🇫🇷</p>`, `<p>&lt;DE&gt; &lt;FR&gt;</p>`, ""},
+		{"trademark sign", `<p>Java™ ©2024 Acme® Inc.</p>`, `<p>Java(TM) ©2024 Acme® Inc.</p>`, ""},
+		{"trademark sign in code stays", `<p><code>™</code></p>`, `<p><code>™</code></p>`, ""},
 		{"arrow in code stays", `<p><code>a → b</code></p>`, `<p><code>a → b</code></p>`, ""},
 		{"circled number in code stays", `<p><code>①</code></p>`, `<p><code>①</code></p>`, ""},
 		{"code is not cleaned", `<p><code>❦</code></p>`, `<p><code>❦</code></p>`, ""},
@@ -194,10 +196,10 @@ func TestText(t *testing.T) {
 
 func TestReplacementsAreReported(t *testing.T) {
 	// ACT
-	_, findings := apply(t, "<p>e\u2011mail, x\u2011ray ① → ← 💩 👍🏽</p>", `<p>n</p>`)
+	_, findings := apply(t, "<p>e\u2011mail, x\u2011ray ① → ← ™ 💩 👍🏽</p>", `<p>n</p>`)
 
 	// ASSERT
-	want := "replaced with text the reader fonts draw: 2 arrows, 1 circled number, 2 non-breaking hyphens, 2 emoji"
+	want := "replaced with text the reader fonts draw: 2 arrows, 1 circled number, 2 non-breaking hyphens, 1 trademark sign, 2 emoji"
 	if got := message(findings, CodeReplaced); got != want {
 		t.Errorf("finding %q\nwant    %q", got, want)
 	}
