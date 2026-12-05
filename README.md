@@ -1,9 +1,9 @@
 # tilepress
 
-An EPUB optimizer for the [CrossInk](https://crossink.dev) firmware on a BOOX Picco.
+An EPUB optimizer for the [CrossInk](https://crossink.dev) firmware on a [BOOX Picco](https://shop.boox.com/products/picco).
 Single static binary, no runtime dependencies.
 
-It rewrites a book so that [CrossInk](https://crossink.dev) opens it fast and shows it cleanly on the eInk screen:
+It rewrites a book so that CrossInk opens it fast and shows it cleanly on the eInk screen:
 
 - Publisher styling, fonts and decorations are stripped
 - Images are pre-dithered
@@ -14,7 +14,7 @@ The device settings decide the typography, not the publisher.
 ## Requirements
 
 - Go 1.27 or later, only to build it from source
-- A BOOX Picco running [CrossInk](https://crossink.dev)
+- A BOOX Picco running CrossInk
 - EPUB 2/3 or KEPUB books without DRM
 
 ## Installation
