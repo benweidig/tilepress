@@ -158,8 +158,10 @@ go test ./...
 The [justfile](justfile) holds the usual tasks: `just build`, `just verify` runs every check CI runs, and `just` lists the rest.
 
 A release is `just release 0.2.0` on a clean `main` that is pushed.
-It checks and tags, and pushes the tag after asking.
-The release workflow then builds the archives, Debian packages, Homebrew formula and `PKGBUILD`, and publishes them.
+[CHANGELOG.md](CHANGELOG.md) needs a section for the version first.
+`just release` checks and tags, and pushes the tag after asking.
+The release workflow then builds the archives, Debian packages, Homebrew formula and `PKGBUILD`.
+It publishes them with the changelog section as the release notes.
 
 `tools/` holds checks that need more than Go:
 

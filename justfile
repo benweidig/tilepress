@@ -77,7 +77,7 @@ dist version: clean
     name="tilepress-{{version}}"
     stage="build/$name"
     mkdir -p "$stage" dist
-    cp README.md LICENSE NOTICE "$stage"/
+    cp README.md CHANGELOG.md LICENSE NOTICE "$stage"/
     render() {
         sed "s|REPO|{{repo}}|g; s|DESCRIPTION|{{description}}|g; s|MAINTAINER|{{maintainer}}|g; s|FORMULA_VERSION|{{version}}|g; s|PKG_VERSION|{{version}}|g; s|PKG_NAME|$2|g" "$1"
     }
@@ -107,6 +107,19 @@ dist version: clean
     (cd dist && sha256sum -- * > SHA256SUMS)
     ls -1 dist
 
+# Print the CHANGELOG.md section of VERSION (e.g. 0.1.0); the release workflow uses it as release notes
+changelog version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The section runs from its heading to the next version heading. Link definitions at the end
+    # of the file are left out, and so are the blank lines around the section.
+    notes=$(awk -v heading="## [{{version}}]" '
+        /^## \[/ { if (found) exit; if (index($0, heading) == 1) { found = 1; next } }
+        found && !/^\[[^]]+\]: / { print }
+    ' CHANGELOG.md | sed -e '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+    [[ -n "$notes" ]] || { echo "error: CHANGELOG.md has no entry for {{version}}" >&2; exit 1; }
+    printf '%s\n' "$notes"
+
 # Tag VERSION (e.g. 0.1.0) and push the tag after asking; the release workflow builds and publishes it
 release version:
     #!/usr/bin/env bash
@@ -122,6 +135,9 @@ release version:
         || fail "{{branch}} isn't the same as origin/{{branch}}; push or pull first"
     ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "tag $tag exists"
     ! git ls-remote --exit-code --tags origin "$tag" >/dev/null || fail "tag $tag exists on origin"
+    just changelog {{version}} >/dev/null || fail "add a section for {{version}} to CHANGELOG.md first"
+    grep -q "^## \[{{version}}\] - $(date +%F)$" CHANGELOG.md \
+        || echo "warning: the CHANGELOG.md heading of {{version}} is not dated today"
 
     just verify
     just dist {{version}}
